@@ -13,14 +13,14 @@
       "installedPath": ".agents/skills/choosing-swarm-patterns/SKILL.md"
     },
     "@agent-relay/writing-agent-relay-workflows#codex": {
-      "version": "2.0.0",
-      "resolved": "https://registry.prpm.dev/api/v1/packages/%40agent-relay%2Fwriting-agent-relay-workflows/2.0.0.tar.gz",
-      "integrity": "sha256-8d4c6f7bf7953801c38b2fc521c2edfc7b6af588c8948703074fdcf01c9192e7",
+      "version": "1.6.2",
+      "resolved": "https://registry.prpm.dev/api/v1/packages/%40agent-relay%2Fwriting-agent-relay-workflows/1.6.2.tar.gz",
+      "integrity": "sha256-2394f6b0cd6ef65e871720646d23b9406a2193a314bd82e1f9a6eb0416c672ed",
       "format": "codex",
       "subtype": "skill",
       "sourceFormat": "claude",
       "sourceSubtype": "skill",
-      "installedPath": ".agents/skills/writing-agent-relay-workflows"
+      "installedPath": ".agents/skills/writing-agent-relay-workflows/SKILL.md"
     },
     "@agent-workforce/trail-snippet#codex:AGENTS.md": {
       "version": "1.1.2",
@@ -64,14 +64,14 @@
       "installedPath": ".claude/skills/choosing-swarm-patterns/SKILL.md"
     },
     "@agent-relay/writing-agent-relay-workflows#claude": {
-      "version": "2.0.0",
-      "resolved": "https://registry.prpm.dev/api/v1/packages/%40agent-relay%2Fwriting-agent-relay-workflows/2.0.0.tar.gz",
-      "integrity": "sha256-8d4c6f7bf7953801c38b2fc521c2edfc7b6af588c8948703074fdcf01c9192e7",
+      "version": "1.6.2",
+      "resolved": "https://registry.prpm.dev/api/v1/packages/%40agent-relay%2Fwriting-agent-relay-workflows/1.6.2.tar.gz",
+      "integrity": "sha256-2394f6b0cd6ef65e871720646d23b9406a2193a314bd82e1f9a6eb0416c672ed",
       "format": "claude",
       "subtype": "skill",
       "sourceFormat": "claude",
       "sourceSubtype": "skill",
-      "installedPath": ".claude/skills/writing-agent-relay-workflows"
+      "installedPath": ".claude/skills/writing-agent-relay-workflows/SKILL.md"
     },
     "@agent-workforce/trail-snippet#claude:AGENTS.md": {
       "version": "1.1.2",
@@ -125,7 +125,7 @@
       "installedPath": ".agents/skills/running-headless-orchestrator/SKILL.md"
     }
   },
-  "generated": "2026-12-15T08:14:39.872Z",
+  "generated": "2026-05-08T08:09:58.734Z",
   "collections": {
     "agent-relay-starter": {
       "name_slug": "agent-relay-starter",
