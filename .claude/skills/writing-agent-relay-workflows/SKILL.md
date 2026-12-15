@@ -987,16 +987,20 @@ Once you're in the Interactive Team shape, the channel is your coordination medi
 
 #### 1. Question / Answer (blocking ask)
 
-When agent A needs information only agent B has, instruct A to **post a direct question and wait for a reply** rather than guessing or proceeding.
+When a worker cannot proceed without an answer, instruct that worker to file
+its own `ask_owner_question` with `severity: blocking`, keep the request id,
+and read the answer with `get_owner_question`. A channel post is not the
+question or a place to wait for its answer.
 
 ```typescript
 .step('integrate', {
   agent: 'integrator',
   dependsOn: ['context'],
   task: `You are the integrator on #wf-feature.
-Before writing code, post a direct question to @schema-owner asking which
-table owns the new field. Do NOT proceed until @schema-owner replies in
-channel. If no reply arrives in 5 minutes, @-mention the lead.`,
+Before writing code, file your own ask_owner_question with severity blocking
+asking which table owns the new field. Keep its request id and use
+get_owner_question to read the answer. Do not proceed until it is answered.
+If the tool is unavailable, report that capability gap to the lead.`,
 })
 ```
 
