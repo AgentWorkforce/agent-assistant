@@ -530,14 +530,24 @@ Edit files as assigned. Report completion. Fix issues from feedback.`,
 
 #### 1. Question / Answer (blocking ask)
 
+Route the question to whoever has the answer. For a peer, the worker sends an
+addressed Relay message to that peer and waits for its reply. If the human
+owner must decide and work has stopped, the worker files its own
+`ask_owner_question` with `severity: blocking`, keeps the request id, and
+reads the answer with `get_owner_question`. Do not leave an owner question in
+the workflow channel.
+
 ```typescript
 .step('integrate', {
   agent: 'integrator',
   dependsOn: ['context'],
   task: `You are the integrator on #wf-feature.
-Before writing code, post a direct question to @schema-owner asking which
-table owns the new field. Do NOT proceed until @schema-owner replies in
-channel. If no reply arrives in 5 minutes, @-mention the lead.`,
+Before writing code, send an addressed Relay message to @schema-owner asking
+which table owns the new field. Wait for that peer's reply before proceeding.
+If the human owner must decide instead and work has stopped, file your own
+ask_owner_question with severity blocking, keep the request id, and read the
+answer with get_owner_question. Report a missing owner-tool connection to
+the lead; do not leave an owner question in the workflow channel.`,
 })
 ```
 
