@@ -987,20 +987,24 @@ Once you're in the Interactive Team shape, the channel is your coordination medi
 
 #### 1. Question / Answer (blocking ask)
 
-When a worker cannot proceed without an answer, instruct that worker to file
-its own `ask_owner_question` with `severity: blocking`, keep the request id,
-and read the answer with `get_owner_question`. A channel post is not the
-question or a place to wait for its answer.
+Route the question to whoever has the answer. For a peer, the worker sends an
+addressed Relay message to that peer and waits for its reply. If the human
+owner must decide and work has stopped, the worker files its own
+`ask_owner_question` with `severity: blocking`, keeps the request id, and
+reads the answer with `get_owner_question`. Do not leave an owner question in
+the workflow channel.
 
 ```typescript
 .step('integrate', {
   agent: 'integrator',
   dependsOn: ['context'],
   task: `You are the integrator on #wf-feature.
-Before writing code, file your own ask_owner_question with severity blocking
-asking which table owns the new field. Keep its request id and use
-get_owner_question to read the answer. Do not proceed until it is answered.
-If the tool is unavailable, report that capability gap to the lead.`,
+Before writing code, send an addressed Relay message to @schema-owner asking
+which table owns the new field. Wait for that peer's reply before proceeding.
+If the human owner must decide instead and work has stopped, file your own
+ask_owner_question with severity blocking, keep the request id, and read the
+answer with get_owner_question. Report a missing owner-tool connection to
+the lead; do not leave an owner question in the workflow channel.`,
 })
 ```
 
