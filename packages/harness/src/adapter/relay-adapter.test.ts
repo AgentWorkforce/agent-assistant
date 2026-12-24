@@ -27,9 +27,29 @@ vi.mock('@agent-relay/harness-driver', () => ({
 import { createAgentRelayExecutionAdapter } from './agent-relay-adapter.js';
 import { RelayAdapter } from './relay-adapter.js';
 
+// harness-driver is imported on the first start(), so the driver spawn begins a
+// few ticks after the call under test.
+async function pendingSpawn() {
+  await vi.waitFor(() => expect(driver.state.release).toBeDefined());
+  const { release, fail } = driver.state;
+  driver.state.release = undefined;
+  driver.state.fail = undefined;
+  return { release: release!, fail: fail! };
+}
+
+async function releaseSpawn(): Promise<void> {
+  (await pendingSpawn()).release();
+}
+
+async function failSpawn(err: Error): Promise<void> {
+  (await pendingSpawn()).fail(err);
+}
+
 describe('RelayAdapter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    driver.state.release = undefined;
+    driver.state.fail = undefined;
     driver.client.brokerPid = undefined;
     driver.client.shutdown.mockImplementation(async () => {});
   });
@@ -41,7 +61,7 @@ describe('RelayAdapter', () => {
   it('starts the broker on the configured channels', async () => {
     const relay = new RelayAdapter({ cwd: '/tmp/x', channels: ['wf-custom'] });
     const spawned = relay.spawn({ name: 'Worker', cli: 'bash' });
-    driver.state.release?.();
+    await releaseSpawn();
     await expect(spawned).resolves.toMatchObject({ success: true, name: 'Worker' });
 
     expect(driver.spawn).toHaveBeenCalledWith(expect.objectContaining({ channels: ['wf-custom'] }));
@@ -50,7 +70,7 @@ describe('RelayAdapter', () => {
   it('spawns agents on general by default (sdk 6.x parity)', async () => {
     const relay = new RelayAdapter({ cwd: '/tmp/x', channels: ['wf-custom'] });
     const spawned = relay.spawn({ name: 'Worker', cli: 'bash' });
-    driver.state.release?.();
+    await releaseSpawn();
     await spawned;
 
     expect(driver.client.spawnPty).toHaveBeenCalledWith(
@@ -61,7 +81,7 @@ describe('RelayAdapter', () => {
   it('spawns agents on explicitly requested channels', async () => {
     const relay = new RelayAdapter({ cwd: '/tmp/x' });
     const spawned = relay.spawn({ name: 'Worker', cli: 'bash', channels: ['wf-custom'] });
-    driver.state.release?.();
+    await releaseSpawn();
     await spawned;
 
     expect(driver.client.spawnPty).toHaveBeenCalledWith(
@@ -72,12 +92,12 @@ describe('RelayAdapter', () => {
   it('returns a failed spawn/release result when the broker cannot start', async () => {
     const relay = new RelayAdapter({ cwd: '/tmp/x' });
     const spawned = relay.spawn({ name: 'Worker', cli: 'bash' });
-    driver.state.fail?.(new Error('broker boom'));
+    await failSpawn(new Error('broker boom'));
     await expect(spawned).resolves.toEqual({ success: false, name: 'Worker', error: 'broker boom' });
 
     const released = relay.release('Worker');
     await vi.waitFor(() => expect(driver.spawn).toHaveBeenCalledTimes(2));
-    driver.state.fail?.(new Error('broker boom again'));
+    await failSpawn(new Error('broker boom again'));
     await expect(released).resolves.toEqual({
       success: false,
       name: 'Worker',
@@ -95,7 +115,7 @@ describe('RelayAdapter', () => {
     const offB = relay.onEvent(listener);
 
     const started = relay.start();
-    driver.state.release?.();
+    await releaseSpawn();
     await started;
     expect(driver.client.onEvent).toHaveBeenCalledTimes(2);
 
@@ -117,7 +137,7 @@ describe('RelayAdapter', () => {
   it('treats shutdown() after a failed start() as a no-op', async () => {
     const relay = new RelayAdapter({ cwd: '/tmp/x' });
     const started = relay.start();
-    driver.state.fail?.(new Error('broker boom'));
+    await failSpawn(new Error('broker boom'));
     await expect(started).rejects.toThrow('broker boom');
     await expect(relay.shutdown()).resolves.toBeUndefined();
     expect(driver.client.shutdown).not.toHaveBeenCalled();
@@ -127,7 +147,7 @@ describe('RelayAdapter', () => {
     const relay = new RelayAdapter({ cwd: '/tmp/x' });
     const started = relay.start();
     const stopped = relay.shutdown();
-    driver.state.release?.();
+    await releaseSpawn();
 
     await started;
     await expect(stopped).resolves.toBeUndefined();
@@ -137,7 +157,7 @@ describe('RelayAdapter', () => {
   it('shares one shutdown between concurrent callers and is idempotent', async () => {
     const relay = new RelayAdapter({ cwd: '/tmp/x' });
     const started = relay.start();
-    driver.state.release?.();
+    await releaseSpawn();
     await started;
 
     await Promise.all([relay.shutdown(), relay.shutdown()]);
@@ -152,7 +172,7 @@ describe('RelayAdapter', () => {
 
     const relay = new RelayAdapter({ cwd: '/tmp/x', shutdownTimeoutMs: 20 });
     const started = relay.start();
-    driver.state.release?.();
+    await releaseSpawn();
     await started;
 
     await expect(relay.shutdown()).resolves.toBeUndefined();
@@ -167,7 +187,7 @@ describe('RelayAdapter', () => {
 
     const relay = new RelayAdapter({ cwd: '/tmp/x' });
     const started = relay.start();
-    driver.state.release?.();
+    await releaseSpawn();
     await started;
     await relay.shutdown();
 
@@ -246,7 +266,7 @@ describe('AgentRelayExecutionAdapter with the default RelayAdapter', () => {
       instructions: { systemPrompt: 'sys' },
     });
     await vi.waitFor(() => expect(driver.spawn).toHaveBeenCalled());
-    driver.state.fail?.(new Error('broker failed to boot'));
+    await failSpawn(new Error('broker failed to boot'));
 
     const result = await pending;
     expect(result.status).toBe('failed');

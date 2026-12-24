@@ -82,6 +82,8 @@ jobs:
         run: |
           case "${{ github.event.inputs.package_group }}" in
             runtime-core)
+              # Packages publish in this order, so each must follow the packages it
+              # depends on: the versioning step makes them require this release.
               # telemetry depends on harness (HarnessUsage / HarnessResult types) —
               # must build + publish after it. Order preserved by max-parallel: 1
               # in the publish matrix, so telemetry publish waits for harness.
@@ -92,7 +94,7 @@ jobs:
               # persona + dispatch (Phase 0 of proactive-unification) are types-only
               # packages with zero runtime deps — keep persona where main placed it
               # (after traits) and insert dispatch alongside it.
-              PACKAGES='["traits","persona","dispatch","connectivity","coordination","core","sessions","surfaces","policy","proactive","harness","telemetry","memory","turn-context","inbox","continuation","sdk","vfs","specialists","webhook-runtime","cloudflare-runtime"]'
+              PACKAGES='["traits","persona","dispatch","connectivity","coordination","core","sessions","surfaces","policy","proactive","memory","vfs","harness","telemetry","turn-context","inbox","continuation","sdk","specialists","webhook-runtime","cloudflare-runtime"]'
               FIRST='traits'
               ;;
             *)
@@ -292,11 +294,18 @@ jobs:
             const packageJsonPath = path.join('packages', pkg, 'package.json');
             const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
 
-            for (const depField of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
+            // Point ranges between co-published packages at the version being
+            // released. A caret range left on the previous version would exclude
+            // a breaking release: installing the packages together would hit a
+            // peer conflict, and `npm ci` would fail on the committed bump.
+            for (const depField of ['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies']) {
               const deps = packageJson[depField];
               if (!deps) continue;
               for (const [name, value] of Object.entries(deps)) {
-                if (packageNames.has(name) && String(value).startsWith('file:')) {
+                const tracksRelease =
+                  String(value).startsWith('^') ||
+                  (String(value).startsWith('file:') && depField !== 'devDependencies');
+                if (packageNames.has(name) && tracksRelease) {
                   const depPkg = name.replace('@agent-assistant/', '');
                   if (versions[depPkg]) {
                     deps[name] = `^${versions[depPkg]}`;

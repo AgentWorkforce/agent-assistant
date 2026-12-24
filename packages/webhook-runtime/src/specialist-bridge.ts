@@ -82,11 +82,27 @@ function instructionForEvent(event: NormalizedWebhook): string {
   });
 }
 
+async function loadSpecialists(): Promise<SpecialistsModule> {
+  const moduleName = "@agent-assistant/specialists";
+  try {
+    return (await import(moduleName)) as SpecialistsModule;
+  } catch (err) {
+    const { code, message } = err as { code?: string; message?: string };
+    if (code === "ERR_MODULE_NOT_FOUND" && message?.includes(`'${moduleName}'`)) {
+      throw new Error(
+        `The default Slack specialist factory needs the optional peer dependency ${moduleName}. ` +
+          `Install it with: npm install ${moduleName}, or pass specialistFactory.`,
+        { cause: err },
+      );
+    }
+    throw err;
+  }
+}
+
 async function defaultSpecialistFactory({
   specialistKind,
 }: SlackSpecialistFactoryInput): Promise<RunnableSlackSpecialist> {
-  const moduleName = "@agent-assistant/specialists";
-  const specialists = (await import(moduleName)) as SpecialistsModule;
+  const specialists = await loadSpecialists();
 
   if (specialistKind === "github" && specialists.createGitHubLibrarian) {
     return specialists.createGitHubLibrarian({ vfs: emptyVfs });

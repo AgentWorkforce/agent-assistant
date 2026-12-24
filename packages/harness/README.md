@@ -282,6 +282,14 @@ messages on a Relay channel, invokes a non-interactive CLI session
 testing), captures stdout, and replies with a correctly-shaped
 `agent-assistant.execution-result.v1` message.
 
+`RelayAdapter` starts its broker through the optional peer dependency
+`@agent-relay/harness-driver`; install it alongside this package when you use
+`@agent-assistant/harness/agent-relay`:
+
+```sh
+npm install @agent-assistant/harness @agent-relay/harness-driver
+```
+
 ```ts
 // RelayAdapter wraps @agent-relay/harness-driver's broker client. It was
 // exported by @agent-relay/sdk up to 6.x; the SDK no longer ships it.
