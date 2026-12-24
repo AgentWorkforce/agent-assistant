@@ -22,6 +22,7 @@ import type {
   SynthesisConfig,
   SynthesisOutput,
 } from './types.js';
+import { randomUUID } from './random-uuid.js';
 
 const DEFAULT_MAX_STEPS = 10;
 
@@ -293,7 +294,7 @@ export function createCoordinator(config: CoordinatorConfig): Coordinator {
   return {
     async execute(plan): Promise<CoordinationTurn> {
       const normalizedPlan = createDelegationPlan(plan, config.registry, maxSteps);
-      const turnId = `coord_${globalThis.crypto.randomUUID()}`;
+      const turnId = `coord_${randomUUID()}`;
       const threadId = turnId;
       const results: SpecialistResult[] = [];
       const skippedSteps: DelegationPlan['steps'] = [];

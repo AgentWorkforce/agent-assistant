@@ -242,7 +242,8 @@ function directPrPaths(owner: string, repo: string, number: number): {
 } {
   const root = buildPullRequestRef(owner, repo, number);
   return {
-    metadata: [githubPullRequestPath(owner, repo, String(number))],
+    // `metadata.json` is the layout written before adapter-github moved to `meta.json`.
+    metadata: [githubPullRequestPath(owner, repo, String(number)), `${root}/metadata.json`],
     raw: [`${root}/pr.md`, `${root}/pr.txt`, `${root}/summary.md`],
     diff: `${root}/diff.patch`,
   };

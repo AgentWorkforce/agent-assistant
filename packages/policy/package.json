@@ -11,6 +11,9 @@
       "types": "./dist/index.d.ts"
     }
   },
+  "browser": {
+    "./dist/random-uuid.js": "./dist/random-uuid.browser.js"
+  },
   "files": [
     "dist"
   ],
