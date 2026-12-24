@@ -1,4 +1,3 @@
-import { nanoid } from 'nanoid';
 import type {
   EvidenceEntry,
   FollowUpDecision,
@@ -22,6 +21,7 @@ import {
   RuleNotFoundError,
   SchedulerBindingError,
 } from './types.js';
+import { randomUUID } from './random-uuid.js';
 
 // ─── Internal state shapes (not exported) ─────────────────────────────────────
 
@@ -95,7 +95,7 @@ export class InMemorySchedulerBinding implements SchedulerBinding {
   readonly pendingWakeUps: Map<string, { at: Date; context: WakeUpContext }> = new Map();
 
   async requestWakeUp(at: Date, context: WakeUpContext): Promise<string> {
-    const bindingId = nanoid();
+    const bindingId = randomUUID();
     this.pendingWakeUps.set(bindingId, { at, context });
     return bindingId;
   }

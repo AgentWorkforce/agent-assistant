@@ -34,10 +34,6 @@
     "./worker-bridge": {
       "import": "./dist/worker-bridge/index.js",
       "types": "./dist/worker-bridge/index.d.ts"
-    },
-    "./proof": {
-      "import": "./dist/proof.js",
-      "types": "./dist/proof.d.ts"
     }
   },
   "files": [
@@ -55,16 +51,15 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@agent-assistant/connectivity": "^0.2.6",
-    "@agent-assistant/coordination": "^0.2.6",
-    "@agent-assistant/core": "^0.2.0",
-    "@agent-assistant/memory": "^0.4.0",
-    "@agent-assistant/traits": "^0.2.0",
-    "@agent-assistant/vfs": "^0.2.23",
+    "@agent-assistant/memory": "^0.4.37",
+    "@agent-assistant/vfs": "^0.4.37",
     "@agent-relay/harness-driver": "^12.2.2",
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@agent-assistant/connectivity": "^0.4.37",
+    "@agent-assistant/coordination": "^0.4.37",
+    "@agent-assistant/traits": "^0.4.37",
     "@agent-assistant/turn-context": "^0.4.35",
     "@types/node": "^24.6.0",
     "typescript": "^5.9.3",

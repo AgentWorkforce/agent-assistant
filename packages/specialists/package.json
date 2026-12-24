@@ -20,10 +20,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@agent-assistant/coordination": "^0.2.6",
-    "@agent-assistant/vfs": "^0.2.6",
-    "@relayfile/adapter-github": "^0.1.9",
-    "@relayfile/adapter-linear": "^0.1.11"
+    "@agent-assistant/coordination": "^0.4.37",
+    "@agent-assistant/vfs": "^0.4.37"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

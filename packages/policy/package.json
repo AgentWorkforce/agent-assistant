@@ -11,6 +11,9 @@
       "types": "./dist/index.d.ts"
     }
   },
+  "browser": {
+    "./dist/random-uuid.js": "./dist/random-uuid.browser.js"
+  },
   "files": [
     "dist"
   ],
@@ -19,9 +22,6 @@
     "build": "tsc",
     "test": "vitest run",
     "test:watch": "vitest"
-  },
-  "dependencies": {
-    "nanoid": "^5.0.0"
   },
   "devDependencies": {
     "typescript": "^5.4.0",

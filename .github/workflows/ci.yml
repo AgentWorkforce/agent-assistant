@@ -31,7 +31,7 @@ jobs:
       #
       # Topological order:
       #   traits, routing, connectivity, memory, vfs    — leaves
-      #   core (traits), coordination (connectivity, routing)
+      #   core (traits), coordination (connectivity)
       #   surfaces, sessions, policy
       #   harness (traits, core, connectivity, coordination, vfs)
       #   turn-context (traits, harness, memory)
