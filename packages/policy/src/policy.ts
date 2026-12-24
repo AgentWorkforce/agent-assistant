@@ -1,4 +1,3 @@
-import { nanoid } from 'nanoid';
 import {
   ClassificationError,
   InMemoryAuditSink as _InMemoryAuditSink,
@@ -137,7 +136,7 @@ export function createActionPolicy(config?: PolicyEngineConfig): PolicyEngine {
       }
 
       // 5. Record audit event
-      const auditEventId = nanoid();
+      const auditEventId = globalThis.crypto.randomUUID();
       const auditEvent: AuditEvent = {
         id: auditEventId,
         action,
@@ -165,7 +164,7 @@ export function createActionPolicy(config?: PolicyEngineConfig): PolicyEngine {
       }
 
       const approvalAuditEvent: AuditEvent = {
-        id: nanoid(),
+        id: globalThis.crypto.randomUUID(),
         action: record.action,
         riskLevel: record.riskLevel,
         decision: record.decision,

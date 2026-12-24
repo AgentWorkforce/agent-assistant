@@ -32,7 +32,7 @@ This package does **not** own approval UX, approval workflows, scheduling, notif
 npm install @agent-assistant/policy
 ```
 
-No `@agent-assistant/*` runtime dependencies. Only `nanoid` is required at runtime.
+No `@agent-assistant/*` runtime dependencies. No third-party runtime dependencies.
 
 ---
 
@@ -247,7 +247,7 @@ await policyEngine.recordApproval(auditEventId, {
 ```ts
 // In a proactive capability handler:
 const action: Action = {
-  id: nanoid(),
+  id: crypto.randomUUID(),
   type: 'proactive_follow_up',
   description: 'Proactive check-in on stale thread',
   sessionId: wakeUpContext.sessionId,
@@ -396,7 +396,7 @@ class ClassificationError extends PolicyError { cause?: unknown }
 
 ```
 packages/policy/
-  package.json        — nanoid runtime dep only
+  package.json        — no runtime deps
   tsconfig.json
   src/
     types.ts          — Action, RiskLevel, RiskClassifier, PolicyRule, PolicyDecision,

@@ -3,7 +3,7 @@ import type { VfsProvider, VfsReadResult } from '@agent-assistant/vfs';
 import {
   githubPullRequestPath,
   githubRepoPrefix,
-} from '@relayfile/adapter-github/path-mapper';
+} from '../shared/vfs-paths.js';
 
 import type { SpecialistFinding, SpecialistFindings } from '../shared/findings.js';
 import { createInvestigator } from '../shared/investigator-engine.js';
@@ -230,8 +230,7 @@ function readLabels(value: unknown): string[] {
     .filter((label): label is string => label !== undefined);
 }
 
-// Path math delegated to @relayfile/adapter-github/path-mapper — the adapter
-// is the source of truth for where GitHub VFS data lives.
+// Path math lives in ../shared/vfs-paths.ts.
 function buildPullRequestRef(owner: string, repo: string, number: number): string {
   return `${githubRepoPrefix(owner, repo)}/pulls/${number}`;
 }
@@ -241,11 +240,9 @@ function directPrPaths(owner: string, repo: string, number: number): {
   raw: string[];
   diff: string;
 } {
-  const canonicalMetadata = githubPullRequestPath(owner, repo, String(number));
   const root = buildPullRequestRef(owner, repo, number);
   return {
-    // adapter-github canonical first; keep legacy /meta.json for pre-adapter VFS data.
-    metadata: [canonicalMetadata, `${root}/meta.json`],
+    metadata: [githubPullRequestPath(owner, repo, String(number))],
     raw: [`${root}/pr.md`, `${root}/pr.txt`, `${root}/summary.md`],
     diff: `${root}/diff.patch`,
   };

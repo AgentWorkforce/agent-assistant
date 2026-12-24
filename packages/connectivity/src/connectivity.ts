@@ -1,5 +1,3 @@
-import { nanoid } from 'nanoid';
-
 import {
   ConnectivityError,
   MESSAGE_CLASSES,
@@ -46,7 +44,7 @@ function nowIso(): string {
 }
 
 function generateSignalId(): string {
-  return `sig_${nanoid()}`;
+  return `sig_${globalThis.crypto.randomUUID()}`;
 }
 
 function toArray<T>(value?: T | T[]): T[] | undefined {

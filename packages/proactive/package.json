@@ -23,8 +23,7 @@
   },
   "dependencies": {
     "@agent-assistant/coordination": "^0.4.25",
-    "@agent-assistant/surfaces": ">=0.2.19",
-    "nanoid": "^5.0.7"
+    "@agent-assistant/surfaces": ">=0.2.19"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

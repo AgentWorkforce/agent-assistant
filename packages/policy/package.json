@@ -20,9 +20,6 @@
     "test": "vitest run",
     "test:watch": "vitest"
   },
-  "dependencies": {
-    "nanoid": "^5.0.0"
-  },
   "devDependencies": {
     "typescript": "^5.4.0",
     "vitest": "^3.2.4"

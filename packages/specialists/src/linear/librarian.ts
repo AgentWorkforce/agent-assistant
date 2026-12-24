@@ -1,9 +1,4 @@
 import type { VfsEntry } from '@agent-assistant/vfs';
-import {
-  linearCommentPath,
-  linearIssuePath,
-  linearProjectPath,
-} from '@relayfile/adapter-linear/path-mapper';
 
 import {
   createLibrarian,
@@ -81,9 +76,9 @@ export interface LinearLibrarianSpecialist
 }
 
 const COLLECTION_ROOT_BY_TYPE: Record<LinearEntityType, string> = {
-  issue: collectionRootFromPath(linearIssuePath('__root__')),
-  project: collectionRootFromPath(linearProjectPath('__root__')),
-  comment: collectionRootFromPath(linearCommentPath('__root__')),
+  issue: '/linear/issues/',
+  project: '/linear/projects/',
+  comment: '/linear/comments/',
 };
 
 const linearLibrarianAdapter: LibrarianAdapter<LinearEntityType> = {
@@ -283,11 +278,6 @@ function toEvidence(entry: VfsEntry, type: LinearEntityType | 'unknown'): Linear
   if (snippet) content.snippet = snippet;
 
   return { id, kind: 'enumeration_hit', content };
-}
-
-function collectionRootFromPath(path: string): string {
-  const lastSlash = path.lastIndexOf('/');
-  return lastSlash >= 0 ? path.slice(0, lastSlash + 1) : path;
 }
 
 function collectionItemTypeFromPath(path: string): LinearEntityType | undefined {

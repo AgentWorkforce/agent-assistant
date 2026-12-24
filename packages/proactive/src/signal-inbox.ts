@@ -1,5 +1,3 @@
-import { nanoid } from 'nanoid';
-
 export type ProactiveSignalKind =
   | 'slack.presence'
   | 'slack.status'
@@ -51,7 +49,7 @@ export async function recordSignal(
   const receivedAt = input.now ?? Date.now();
   const ttlMs = input.ttlMs ?? DEFAULT_TTL_MS_BY_KIND[input.kind];
   const signal: ProactiveSignal = {
-    id: nanoid(),
+    id: globalThis.crypto.randomUUID(),
     kind: input.kind,
     workspaceId: input.workspaceId,
     subjectId: input.subjectId,
