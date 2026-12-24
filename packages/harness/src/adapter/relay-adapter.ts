@@ -12,11 +12,14 @@
  * It spawns a local broker process, so it must only be imported from the
  * Node-only subpaths (`./agent-relay`, `./worker-bridge`), never from the
  * default barrel that Cloudflare Workers consumers bundle.
+ *
+ * `@agent-relay/harness-driver` is an optional peer dependency, loaded when a
+ * broker is first started.
  */
-import { HarnessDriverClient } from '@agent-relay/harness-driver';
 import type {
   BrokerEvent,
   BrokerStatus,
+  HarnessDriverClient,
   SendMessageInput,
   SendMessageResult,
 } from '@agent-relay/harness-driver';
@@ -127,6 +130,22 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+async function loadHarnessDriver(): Promise<typeof import('@agent-relay/harness-driver')> {
+  try {
+    return await import('@agent-relay/harness-driver');
+  } catch (err) {
+    const { code, message } = err as { code?: string; message?: string };
+    if (code === 'ERR_MODULE_NOT_FOUND' && message?.includes("'@agent-relay/harness-driver'")) {
+      throw new Error(
+        'RelayAdapter needs the optional peer dependency @agent-relay/harness-driver to start a broker. ' +
+          'Install it with: npm install @agent-relay/harness-driver',
+        { cause: err },
+      );
+    }
+    throw err;
+  }
+}
+
 interface EventSubscription {
   listener: (event: BrokerEvent) => void;
   detach: () => void;
@@ -177,6 +196,7 @@ export class RelayAdapter {
   }
 
   private async doStart(): Promise<void> {
+    const { HarnessDriverClient } = await loadHarnessDriver();
     const client = await HarnessDriverClient.spawn({
       ...this.spawnOpts,
       onStderr: (line: string) => {

@@ -39,22 +39,26 @@
     "example:sim": "tsx examples/slack-to-github-sim.ts"
   },
   "dependencies": {
-    "@agent-assistant/specialists": "^0.4.37",
     "@agent-assistant/surfaces": "^0.4.37",
     "@hono/node-server": "^2.0.0",
     "@relaycast/a2a": "^1.1.5",
     "hono": "^4"
   },
   "peerDependencies": {
-    "@agent-assistant/harness": "^0.4.35"
+    "@agent-assistant/harness": "^0.4.35",
+    "@agent-assistant/specialists": "^0.4.37"
   },
   "peerDependenciesMeta": {
     "@agent-assistant/harness": {
+      "optional": true
+    },
+    "@agent-assistant/specialists": {
       "optional": true
     }
   },
   "devDependencies": {
     "@agent-assistant/harness": "^0.4.35",
+    "@agent-assistant/specialists": "^0.4.37",
     "@types/node": "^24.6.0",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",

@@ -122,8 +122,8 @@ with `use <id>`.
 
 Environment prerequisites for the non-default personas:
 
-- **`github-real`** — `@agent-assistant/specialists` built and its runtime deps resolvable.
-- **`byoh-relay`** — install `@agent-assistant/harness` (declared as an optional peer dep; the persona dynamic-imports `@agent-assistant/harness/agent-relay`). Needs a running Relay broker and a worker already registered on the channel (the adapter rejects `sendMessage` to unknown agent names with `Agent "<name>" not found`). Easiest path: run the bundled worker bridge in a separate terminal — see "BYOH end-to-end locally" below. Env vars: `RELAY_CHANNEL`, `RELAY_WORKER`, `RELAY_AUTO_SPAWN`, `RELAY_CLI`, `RELAY_MODEL`.
+- **`github-real`** — install `@agent-assistant/specialists` (an optional peer dep, loaded only when no `specialistFactory` is passed).
+- **`byoh-relay`** — install `@agent-assistant/harness` and `@agent-relay/harness-driver` (the first is an optional peer dep here, the second an optional peer dep of the harness; the persona dynamic-imports `@agent-assistant/harness/agent-relay`). Needs a running Relay broker and a worker already registered on the channel (the adapter rejects `sendMessage` to unknown agent names with `Agent "<name>" not found`). Easiest path: run the bundled worker bridge in a separate terminal — see "BYOH end-to-end locally" below. Env vars: `RELAY_CHANNEL`, `RELAY_WORKER`, `RELAY_AUTO_SPAWN`, `RELAY_CLI`, `RELAY_MODEL`.
 - **`http-forward`** — `HTTP_FORWARD_URL` pointing at any JSON-accepting endpoint.
 
 Example session:
