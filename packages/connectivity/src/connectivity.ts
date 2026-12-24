@@ -24,6 +24,7 @@ import type {
   SignalState,
   SuppressionConfig,
 } from './types.js';
+import { randomUUID } from './random-uuid.js';
 
 const DEFAULT_LIMIT = 50;
 const DEFAULT_SUPPRESSION_CONFIG: SuppressionConfig = {
@@ -44,7 +45,7 @@ function nowIso(): string {
 }
 
 function generateSignalId(): string {
-  return `sig_${globalThis.crypto.randomUUID()}`;
+  return `sig_${randomUUID()}`;
 }
 
 function toArray<T>(value?: T | T[]): T[] | undefined {

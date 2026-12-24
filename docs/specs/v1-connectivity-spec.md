@@ -37,7 +37,7 @@
 
 ```typescript
 export interface ConnectivitySignal {
-  /** Unique signal ID within the thread. Assigned by the layer on emit. Format: `sig_<nanoid>`. */
+  /** Unique signal ID within the thread. Assigned by the layer on emit. Format: `sig_<uuid>`. */
   id: string;
 
   /** Thread (coordination context) this signal belongs to. */
