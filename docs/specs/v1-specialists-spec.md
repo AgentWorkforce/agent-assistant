@@ -127,9 +127,8 @@ Findings conform to `SpecialistFindings` in `shared/findings.ts`. Each `Speciali
 
 - `@agent-assistant/coordination@^0.1.0` — `Specialist`, `SpecialistResult`, `SpecialistContext` contracts.
 - `@agent-assistant/vfs@^0.2.2` — `VfsProvider`, `VfsEntry`, `VfsReadResult`.
-- `@relayfile/adapter-github@^0.1.6` (subpath `path-mapper` only) — canonical GitHub VFS paths. Zero-dep subpath; no SDK pulled at runtime.
 
-No other runtime dependencies. `@relayfile/sdk` is a peer of the adapter but not invoked from the specialists package.
+No other runtime dependencies. GitHub and Linear VFS paths come from local helpers in `packages/specialists/src/shared/vfs-paths.ts`.
 
 ---
 
