@@ -14,8 +14,11 @@
  * default barrel that Cloudflare Workers consumers bundle.
  *
  * `@agent-relay/harness-driver` is an optional peer dependency, loaded when a
- * broker is first started.
- */
+ * broker is first started. The main entry re-exports types that reach this file,
+ * so the emitted typings must compile without the peer. tsc copies this comment
+ * into the .d.ts, where its last line has to sit directly above the import.
+ *
+ * @ts-ignore optional peer */
 import type {
   BrokerEvent,
   BrokerStatus,
