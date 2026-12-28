@@ -26,7 +26,7 @@
   "devDependencies": {
     "@agent-assistant/traits": "file:../traits",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
   },
   "repository": {
     "type": "git",

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   hashMemoryContent,
@@ -7,6 +7,10 @@ import {
 } from './observability.js';
 
 describe('observability helpers', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('logMemoryOp emits one JSON line via console.info', () => {
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
 
