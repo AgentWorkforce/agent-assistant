@@ -180,6 +180,26 @@ describe('investigatePullRequest VFS evidence', () => {
     expect(vfs.reads).toEqual(expect.arrayContaining([metadataPath, diffPath]));
   });
 
+  it('reads metadata from the older metadata.json layout when it is the only file', async () => {
+    const legacyMetadataPath = '/github/repos/foo/bar/pulls/47/metadata.json';
+    const vfs = new InMemoryVfsProvider({
+      [legacyMetadataPath]: {
+        content: JSON.stringify({ title: 'Older layout', state: 'open', user: { login: 'dev' } }),
+      },
+    });
+
+    const findings = await investigatePullRequest(createRequest(), { vfs });
+
+    expect(findings.status).not.toBe('failed');
+    const metadataEvidence = findings.findings.find((finding) => finding.metadata?.id === 'pr-meta');
+    expect(metadataEvidence?.metadata).toEqual(
+      expect.objectContaining({
+        source: expect.objectContaining({ provider: 'vfs', path: legacyMetadataPath }),
+        structured: expect.objectContaining({ title: 'Older layout', author: 'dev' }),
+      }),
+    );
+  });
+
   it('uses inline GitHub fallback when VFS misses and preserves evidence shape', async () => {
     const vfs = new InMemoryVfsProvider({});
     const apiFallback = new InlineGitHubApiFallback({

@@ -1,4 +1,3 @@
-import { nanoid } from 'nanoid';
 import {
   ClassificationError,
   InMemoryAuditSink as _InMemoryAuditSink,
@@ -18,6 +17,7 @@ import {
   type RiskClassifier,
   type RiskLevel,
 } from './types.js';
+import { randomUUID } from './random-uuid.js';
 
 const VALID_RISK_LEVELS = new Set<string>(['low', 'medium', 'high', 'critical']);
 
@@ -137,7 +137,7 @@ export function createActionPolicy(config?: PolicyEngineConfig): PolicyEngine {
       }
 
       // 5. Record audit event
-      const auditEventId = nanoid();
+      const auditEventId = randomUUID();
       const auditEvent: AuditEvent = {
         id: auditEventId,
         action,
@@ -165,7 +165,7 @@ export function createActionPolicy(config?: PolicyEngineConfig): PolicyEngine {
       }
 
       const approvalAuditEvent: AuditEvent = {
-        id: nanoid(),
+        id: randomUUID(),
         action: record.action,
         riskLevel: record.riskLevel,
         decision: record.decision,

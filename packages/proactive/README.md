@@ -31,7 +31,7 @@ This package does **not** own scheduling infrastructure, session lifecycle, mess
 npm install @agent-assistant/proactive
 ```
 
-No `@agent-assistant/*` runtime dependencies. Only `nanoid` is required at runtime.
+Runtime dependencies: `@agent-assistant/coordination` and `@agent-assistant/surfaces`.
 
 ---
 
@@ -256,7 +256,7 @@ engine.resetReminderState('session-abc');
 
 ```
 packages/proactive/
-  package.json        — nanoid runtime dep only
+  package.json        — package manifest
   tsconfig.json
   src/
     types.ts          — all exported types, interfaces, error classes

@@ -1,5 +1,5 @@
 import type { VfsEntry } from '@agent-assistant/vfs';
-import { GITHUB_PATH_ROOT, githubRepoPrefix } from '@relayfile/adapter-github/path-mapper';
+import { GITHUB_PATH_ROOT, githubRepoPrefix } from '../shared/vfs-paths.js';
 
 import {
   createLibrarian,

@@ -18,9 +18,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@agent-assistant/continuation": "^0.3.4",
-    "@agent-assistant/surfaces": "^0.3.0",
-    "@agent-assistant/webhook-runtime": "^0.2.5"
+    "@agent-assistant/continuation": "^0.4.37",
+    "@agent-assistant/surfaces": "^0.4.37"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260417.1",

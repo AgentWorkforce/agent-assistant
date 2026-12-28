@@ -2,7 +2,13 @@ import type {
   ConnectivityLayer,
   ConnectivitySignal,
 } from '@agent-assistant/connectivity';
-import type { RequestedRoutingMode, RoutingMode } from '@agent-assistant/routing';
+
+/**
+ * Structurally identical to the types in `@agent-assistant/routing`, which is
+ * not published. Declared here so the shipped typings resolve for consumers.
+ */
+export type RoutingMode = 'cheap' | 'fast' | 'deep';
+export type RequestedRoutingMode = RoutingMode;
 
 export type SpecialistExecutionStatus = 'complete' | 'partial' | 'failed';
 export type SynthesisStrategy = 'concatenate' | 'last-wins' | 'custom';

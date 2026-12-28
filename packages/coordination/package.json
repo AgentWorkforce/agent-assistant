@@ -11,6 +11,9 @@
       "types": "./dist/index.d.ts"
     }
   },
+  "browser": {
+    "./dist/random-uuid.js": "./dist/random-uuid.browser.js"
+  },
   "files": [
     "dist"
   ],
@@ -23,11 +26,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@agent-assistant/connectivity": "^0.2.6",
-    "nanoid": "^5.1.6"
+    "@agent-assistant/connectivity": "^0.4.37"
   },
   "devDependencies": {
-    "@agent-assistant/routing": "file:../routing",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"
   },

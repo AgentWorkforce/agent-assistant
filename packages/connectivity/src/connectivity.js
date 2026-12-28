@@ -1,5 +1,5 @@
-import { nanoid } from 'nanoid';
 import { ConnectivityError, MESSAGE_CLASSES, MESSAGE_CLASS_TO_SIGNAL_PREFIX, SIGNAL_AUDIENCES, SIGNAL_CLASSES, SIGNAL_PRIORITIES, SignalNotFoundError, SignalValidationError, TERMINAL_STATES, } from './types.js';
+import { randomUUID } from './random-uuid.js';
 const DEFAULT_LIMIT = 50;
 const DEFAULT_SUPPRESSION_CONFIG = {
     basis: 'step',
@@ -16,7 +16,7 @@ function nowIso() {
     return new Date().toISOString();
 }
 function generateSignalId() {
-    return `sig_${nanoid()}`;
+    return `sig_${randomUUID()}`;
 }
 function toArray(value) {
     if (value === undefined) {

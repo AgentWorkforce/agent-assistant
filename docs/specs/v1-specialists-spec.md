@@ -43,15 +43,15 @@ The package is the home for **integration-domain** specialists — agents that o
 
 ## 3. GitHub VFS contract
 
-The GitHub specialists read from the canonical VFS layout defined by `@relayfile/adapter-github/path-mapper`:
+The GitHub specialists read the VFS layout written by `@relayfile/adapter-github` (path helpers in `packages/specialists/src/shared/vfs-paths.ts`):
 
 | Object | Path |
 |---|---|
-| PR metadata | `/github/repos/{owner}/{repo}/pulls/{n}/metadata.json` |
+| PR metadata | `/github/repos/{owner}/{repo}/pulls/{n}/meta.json` |
 | Issue metadata | `/github/repos/{owner}/{repo}/issues/{n}/metadata.json` |
 | Repository metadata | `/github/repos/{owner}/{repo}/metadata.json` |
 
-Investigator falls back to legacy paths (`meta.json`, `pr.md`, `pr.txt`, `summary.md`, `diff.patch`) so pre-adapter VFS data still works, but the adapter-canonical path is always tried first.
+Investigator falls back to older paths (`metadata.json`, `pr.md`, `pr.txt`, `summary.md`, `diff.patch`) so pre-adapter VFS data still works, but the adapter-canonical path is always tried first.
 
 Properties on VFS entries (used for librarian filter matching) are expected to follow the adapter's `mapPRProperties` / `mapIssueProperties` schema — `state`, `repo`, `label`/`labels`, `number`, `title`, `url`, `updated_at`.
 
@@ -127,9 +127,8 @@ Findings conform to `SpecialistFindings` in `shared/findings.ts`. Each `Speciali
 
 - `@agent-assistant/coordination@^0.1.0` — `Specialist`, `SpecialistResult`, `SpecialistContext` contracts.
 - `@agent-assistant/vfs@^0.2.2` — `VfsProvider`, `VfsEntry`, `VfsReadResult`.
-- `@relayfile/adapter-github@^0.1.6` (subpath `path-mapper` only) — canonical GitHub VFS paths. Zero-dep subpath; no SDK pulled at runtime.
 
-No other runtime dependencies. `@relayfile/sdk` is a peer of the adapter but not invoked from the specialists package.
+No other runtime dependencies. GitHub and Linear VFS paths come from local helpers in `packages/specialists/src/shared/vfs-paths.ts`.
 
 ---
 
