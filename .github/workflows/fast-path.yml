@@ -36,8 +36,8 @@ env:
   # publish.yml's runtime-core group, in its dependency-aware build order.
   PACKAGES: >-
     traits persona dispatch connectivity memory vfs core coordination surfaces
-    sessions policy harness turn-context proactive inbox continuation telemetry
-    specialists sdk webhook-runtime cloudflare-runtime
+    sessions policy harness harness-relay turn-context proactive inbox continuation
+    telemetry specialists sdk webhook-runtime cloudflare-runtime
 jobs:
   test:
     environment: fast-path

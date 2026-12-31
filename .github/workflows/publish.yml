@@ -82,9 +82,12 @@ jobs:
         run: |
           case "${{ github.event.inputs.package_group }}" in
             runtime-core)
+              # Packages publish in this order, so each must follow the packages it
+              # depends on: the versioning step makes them require this release.
               # telemetry depends on harness (HarnessUsage / HarnessResult types) —
               # must build + publish after it. Order preserved by max-parallel: 1
               # in the publish matrix, so telemetry publish waits for harness.
+              # harness-relay depends on harness (transport types) — same contract.
               # webhook-runtime depends on specialists (SpecialistRegistry /
               # DelegationRequest types) — must build + publish after it. Same
               # max-parallel: 1 contract keeps webhook-runtime's publish after
@@ -92,7 +95,7 @@ jobs:
               # persona + dispatch (Phase 0 of proactive-unification) are types-only
               # packages with zero runtime deps — keep persona where main placed it
               # (after traits) and insert dispatch alongside it.
-              PACKAGES='["traits","persona","dispatch","connectivity","coordination","core","sessions","surfaces","policy","proactive","harness","telemetry","memory","turn-context","inbox","continuation","sdk","vfs","specialists","webhook-runtime","cloudflare-runtime"]'
+              PACKAGES='["traits","persona","dispatch","connectivity","coordination","core","sessions","surfaces","policy","proactive","memory","vfs","harness","harness-relay","telemetry","turn-context","inbox","continuation","sdk","specialists","webhook-runtime","cloudflare-runtime"]'
               FIRST='traits'
               ;;
             *)
@@ -164,7 +167,7 @@ jobs:
       #     pulls specialists at runtime via specialist-bridge re-exports).
       #
       # Build order respects deps: traits → memory → connectivity →
-      # coordination → vfs → core → harness → turn-context, then surfaces,
+      # coordination → vfs → core → harness → harness-relay → turn-context, then surfaces,
       # specialists, continuation, webhook-runtime on top.
       - name: Pre-build workspace deps for tests
         shell: bash
@@ -177,6 +180,7 @@ jobs:
           npm run build -w @agent-assistant/vfs
           npm run build -w @agent-assistant/core
           npm run build -w @agent-assistant/harness
+          npm run build -w @agent-assistant/harness-relay
           npm run build -w @agent-assistant/turn-context
           npm run build -w @agent-assistant/surfaces
           npm run build -w @agent-assistant/specialists
@@ -200,7 +204,7 @@ jobs:
           set -euo pipefail
           # Topological build order. dist/ is no longer committed, so each
           # package's tsc needs its workspace deps' dist on disk first.
-          ORDER=(traits persona dispatch connectivity memory vfs core coordination surfaces sessions policy harness turn-context proactive inbox continuation telemetry specialists sdk webhook-runtime cloudflare-runtime)
+          ORDER=(traits persona dispatch connectivity memory vfs core coordination surfaces sessions policy harness harness-relay turn-context proactive inbox continuation telemetry specialists sdk webhook-runtime cloudflare-runtime)
           for pkg in $(echo '${{ needs.resolve-packages.outputs.matrix }}' | jq -r '.[]'); do
             if ! printf '%s\n' "${ORDER[@]}" | grep -qx "$pkg"; then
               echo "ERROR: package '$pkg' is in publish matrix but missing from dependency-aware build order" >&2
@@ -292,11 +296,18 @@ jobs:
             const packageJsonPath = path.join('packages', pkg, 'package.json');
             const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
 
-            for (const depField of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
+            // Point ranges between co-published packages at the version being
+            // released. A caret range left on the previous version would exclude
+            // a breaking release: installing the packages together would hit a
+            // peer conflict, and `npm ci` would fail on the committed bump.
+            for (const depField of ['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies']) {
               const deps = packageJson[depField];
               if (!deps) continue;
               for (const [name, value] of Object.entries(deps)) {
-                if (packageNames.has(name) && String(value).startsWith('file:')) {
+                const tracksRelease =
+                  String(value).startsWith('^') ||
+                  (String(value).startsWith('file:') && depField !== 'devDependencies');
+                if (packageNames.has(name) && tracksRelease) {
                   const depPkg = name.replace('@agent-assistant/', '');
                   if (versions[depPkg]) {
                     deps[name] = `^${versions[depPkg]}`;

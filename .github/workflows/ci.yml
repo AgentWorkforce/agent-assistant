@@ -34,6 +34,7 @@ jobs:
       #   core (traits), coordination (connectivity)
       #   surfaces, sessions, policy
       #   harness (traits, core, connectivity, coordination, vfs)
+      #   harness-relay (harness)
       #   turn-context (traits, harness, memory)
       #   proactive (surfaces), inbox (turn-context), continuation
       #   telemetry (harness), specialists (coordination, vfs)
@@ -46,7 +47,7 @@ jobs:
             traits routing connectivity memory vfs
             core coordination
             surfaces sessions policy
-            harness
+            harness harness-relay
             turn-context
             proactive inbox continuation
             telemetry specialists
@@ -84,6 +85,10 @@ jobs:
         working-directory: packages/harness
         run: npx vitest run
 
+      - name: Run tests — harness-relay
+        working-directory: packages/harness-relay
+        run: npx vitest run
+
       - name: Run tests — telemetry
         working-directory: packages/telemetry
         run: npx vitest run
@@ -118,6 +123,10 @@ jobs:
         working-directory: packages/vfs
         run: npx tsc --noEmit -p tsconfig.json
 
+      - name: Typecheck — harness-relay
+        working-directory: packages/harness-relay
+        run: npx tsc --noEmit -p tsconfig.json
+
       - name: Typecheck — telemetry
         working-directory: packages/telemetry
         run: npx tsc --noEmit -p tsconfig.json
@@ -125,7 +134,7 @@ jobs:
       - name: Verify no test artifacts in dist
         run: |
           FAIL=0
-          for pkg in traits core sessions surfaces vfs telemetry; do
+          for pkg in traits core sessions surfaces vfs harness-relay telemetry; do
             if find "packages/$pkg/dist" -name '*.test.*' 2>/dev/null | grep -q .; then
               echo "ERROR: test artifacts found in packages/$pkg/dist/"
               find "packages/$pkg/dist" -name '*.test.*'

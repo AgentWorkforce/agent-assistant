@@ -107,12 +107,13 @@ to grade against the case's `Must` and `Must Not` bullets.
 ## Agent Relay For Complex Evals
 
 Use Agent Relay when the eval needs real execution topology rather than a single
-model answer: worker spawning, tool-mediated work, channel/broker behavior,
-multi-agent coordination, or a product path that depends on Relay metadata.
-`createAgentRelayHumanEvalExecutor()` dynamically imports the Node-only Relay
-adapter only when this executor runs.
+model answer: tool-mediated work, multi-agent coordination, or a product path that depends on Relay metadata.
+`createAgentRelayHumanEvalExecutor()` sends each case to a worker that is already
+running on the same Relay workspace; it does not start one. Install
+`@agent-assistant/harness-relay` for the connection.
 
 ```ts
+import { createAgentRelayTransport } from '@agent-assistant/harness-relay';
 import {
   createAgentRelayHumanEvalExecutor,
   runHumanEvalCli,
@@ -125,15 +126,12 @@ const exitCode = await runHumanEvalCli({
   executors: {
     relay: createAgentRelayHumanEvalExecutor({
       productName: 'Ricky',
-      channelId: 'agent-assistant-evals',
+      relay: createAgentRelayTransport({
+        workspaceKey: process.env.RELAY_WORKSPACE_KEY!,
+        name: 'ricky-evals',
+      }),
       workerName: 'ricky-eval-worker',
       timeoutMs: 300_000,
-      spawnWorker: {
-        enabled: true,
-        cli: 'opencode',
-        model: 'opencode/minimax-m2.5-free',
-        includeWorkflowConventions: true,
-      },
       instructions: 'Exercise the real worker path and return an Agent Assistant ExecutionResult.',
     }),
   },

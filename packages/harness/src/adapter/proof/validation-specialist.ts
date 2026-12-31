@@ -16,6 +16,8 @@ export interface ValidationSpecialistConfig {
 }
 
 export interface RelayValidationHandler {
+  /** Resolves once the specialist has joined and can receive the execution result. */
+  readonly ready: Promise<void>;
   start(): Promise<RelayValidationHandlerOutcome>;
   stop(): void;
 }
@@ -211,8 +213,13 @@ export function createRelayValidationHandler(config: {
   const timeoutMs = config.timeoutMs ?? 30_000;
   let stopped = false;
   let unsubscribe: (() => void) | undefined;
+  let markReady = () => {};
+  const ready = new Promise<void>((resolve) => {
+    markReady = resolve;
+  });
 
   return {
+    ready,
     async start() {
       const registerAgentPromise = config.relay.registerAgent({
         agentId: specialistName,
@@ -235,6 +242,7 @@ export function createRelayValidationHandler(config: {
       unsubscribe = () => subscription.unsubscribe();
 
       await registerAgentPromise;
+      markReady();
 
       const message = await subscription.waitForMessage(timeoutMs);
       if (stopped) {

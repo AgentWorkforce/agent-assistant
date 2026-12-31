@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExecutionRequest } from "@agent-assistant/harness";
 
 import { personaCatalog } from "../examples/personas.js";
@@ -18,6 +18,10 @@ vi.mock("@agent-assistant/harness/agent-relay", () => ({
       };
     },
   })),
+}));
+
+vi.mock("@agent-assistant/harness-relay", () => ({
+  createAgentRelayTransport: vi.fn(() => ({})),
 }));
 
 function registerByohRelay(registry: ReturnType<typeof createWebhookRegistry>): void {
@@ -42,6 +46,11 @@ function singleExecuteCall(): ExecutionRequest {
 describe("byoh-relay webhook e2e", () => {
   beforeEach(() => {
     executeCalls.length = 0;
+    vi.stubEnv("RELAY_WORKSPACE_KEY", "rk_test");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("routes Slack app_mention events to the BYOH relay execution adapter", async () => {

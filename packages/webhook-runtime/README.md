@@ -116,14 +116,14 @@ with `use <id>`.
 | `echo` | `kind: "local"` consumer with no predicate. Baseline — shows normalized event shape. |
 | `github-stub` | `registerSlackSpecialistConsumer` with a stub `specialistFactory` returning a canned string. Shows specialist-bridge wiring without touching a real specialist. |
 | `github-real` | Same consumer but **no factory override** — falls through to the default dynamic import of `@agent-assistant/specialists`. Exercises the real SDK path. |
-| `byoh-relay` | Factory dynamic-imports `@agent-assistant/harness` and routes the event through `createAgentRelayExecutionAdapter`. Exercises the BYOH path. |
+| `byoh-relay` | Factory routes the event through `createAgentRelayExecutionAdapter`. Exercises the BYOH path. |
 | `http-forward` | `kind: "http"` consumer that POSTs the normalized event to `HTTP_FORWARD_URL`. Useful for piping into webhook.site / ngrok / a local debug server. |
 | `failer` | Factory throws. Shows the `failed[]` fanout entry and `[error]` log line without crafting a broken payload. |
 
 Environment prerequisites for the non-default personas:
 
-- **`github-real`** — `@agent-assistant/specialists` built and its runtime deps resolvable.
-- **`byoh-relay`** — install `@agent-assistant/harness` (declared as an optional peer dep; the persona dynamic-imports `@agent-assistant/harness/agent-relay`). Needs a running Relay broker and a worker already registered on the channel (the adapter rejects `sendMessage` to unknown agent names with `Agent "<name>" not found`). Easiest path: run the bundled worker bridge in a separate terminal — see "BYOH end-to-end locally" below. Env vars: `RELAY_CHANNEL`, `RELAY_WORKER`, `RELAY_AUTO_SPAWN`, `RELAY_CLI`, `RELAY_MODEL`.
+- **`github-real`** — install `@agent-assistant/specialists` (an optional peer dep, loaded only when no `specialistFactory` is passed).
+- **`byoh-relay`** — install `@agent-assistant/harness` (an optional peer dep here) and `@agent-assistant/harness-relay`. Needs `RELAY_WORKSPACE_KEY` and a worker on that workspace; a request to an unregistered name fails with `Agent "<name>" not found`. Easiest path: run the bundled worker bridge in a separate terminal — see "BYOH end-to-end locally" below. Optional env vars: `RELAY_BASE_URL`, `RELAY_CHANNEL`, `RELAY_WORKER`.
 - **`http-forward`** — `HTTP_FORWARD_URL` pointing at any JSON-accepting endpoint.
 
 Example session:
@@ -140,13 +140,14 @@ webhook> mention ping              # same event now fans out to the HTTP target 
 ## BYOH end-to-end locally
 
 The `byoh-relay` persona publishes an `agent-assistant.execution-request.v1`
-message over a real Relay broker to a **named worker** that must be registered
-on the channel before the request arrives. The bundled bridge at
+message over Agent Relay to a **named worker** that must be registered in the
+same workspace before the request arrives. The bundled bridge at
 `examples/byoh-worker.ts` is that worker — it listens, invokes a
 non-interactive CLI session (claude / codex / opencode / gemini), and emits a
 protocol-compliant `agent-assistant.execution-result.v1` back.
 
-Run it alongside the REPL in two terminals:
+Run it alongside the REPL in two terminals, with the same `RELAY_WORKSPACE_KEY`
+set in both (and `RELAY_BASE_URL` if you self-host):
 
 **Terminal 1 — the worker:**
 
@@ -163,8 +164,7 @@ npm run worker -- --cli gemini
 You'll see:
 
 ```
-[byoh-worker] registered as 'specialist-worker' on channel 'specialists' (cli=claude, cwd=/Users/you/...)
-[byoh-worker] invoking 'claude' per request; timeout=120000ms
+[byoh-worker] registered { workerName: 'specialist-worker', cli: 'claude', cwd: '/Users/you/...' }
 ```
 
 **Terminal 2 — the webhook runtime:**
@@ -174,9 +174,8 @@ You'll see:
 npm run agent
 ```
 
-That starts the REPL with `RELAY_AUTO_SPAWN=false` (the worker you started in
-terminal 1 owns that responsibility) and env set for the `specialists` channel
-and `specialist-worker` name. Then at the prompt:
+That starts the REPL with env set for the `specialists` channel and
+`specialist-worker` name. Then at the prompt:
 
 ```
 webhook> use byoh-relay
@@ -204,11 +203,13 @@ pattern drives the `src/byoh-worker-bridge.test.ts` smoke tests.
 |---|---|---|
 | `--cli <name>` | `claude` / `codex` / `opencode` / `gemini` / `bash` | `claude` |
 | `--cli-args <string>` | shell-split extra args, only meaningful for `--cli bash` | (empty) |
-| `--channel <id>` | Relay channel to listen on | `$RELAY_CHANNEL` or `specialists` |
-| `--worker-name <name>` | agent name registered with broker | `$RELAY_WORKER` or `specialist-worker` |
-| `--cwd <path>` | broker cwd (for `.agent-relay/connection.json` discovery) | `process.cwd()` |
+| `--worker-name <name>` | name registered in the Relay workspace | `$RELAY_WORKER` or `specialist-worker` |
+| `--cwd <path>` | working directory for the CLI | `process.cwd()` |
 | `--model <id>` | model passed to the CLI | `$RELAY_MODEL` or CLI default |
 | `--timeout-ms <n>` | per-invocation CLI subprocess timeout | `120000` |
+
+Set `RELAY_AGENT_TOKEN` to reconnect as an agent already registered under the
+worker name, for example after a worker was killed without shutting down.
 
 ## What the CLI proves
 

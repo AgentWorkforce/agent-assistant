@@ -1,4 +1,8 @@
 import {
+  createAgentRelayExecutionAdapter,
+  type AgentRelayExecutionTransport,
+} from '@agent-assistant/harness/agent-relay';
+import {
   createOpenCodeCliRunner,
   type CliRunner,
 } from '@agent-assistant/harness/worker-bridge';
@@ -26,24 +30,15 @@ export interface OpenCodeHumanEvalExecutorOptions extends HumanEvalPromptOptions
 }
 
 export interface AgentRelayHumanEvalExecutorOptions extends HumanEvalPromptOptions {
+  /**
+   * Connection used to reach the worker, such as the one from
+   * `@agent-assistant/harness-relay`. Required unless `adapter` or
+   * `adapterFactory` is set. Started and shut down for each case.
+   */
+  relay?: AgentRelayExecutionTransport;
   channelId?: string;
   workerName?: string;
-  orchestratorName?: string;
-  workspaceId?: string;
   timeoutMs?: number;
-  cwd?: string;
-  env?: NodeJS.ProcessEnv;
-  binaryPath?: string;
-  spawnWorker?: {
-    enabled?: boolean;
-    name?: string;
-    cli: string;
-    task?: string;
-    model?: string;
-    cwd?: string;
-    team?: string;
-    includeWorkflowConventions?: boolean;
-  };
   adapter?: HumanEvalExecutionAdapter;
   adapterFactory?: () => HumanEvalExecutionAdapter | Promise<HumanEvalExecutionAdapter>;
   requireProviderMode?: boolean;
@@ -159,7 +154,7 @@ export function createAgentRelayHumanEvalExecutor(
       throw createSkippedEvalError('agent-relay executor skipped; rerun with --provider or HUMAN_EVAL_PROVIDER=1');
     }
 
-    const adapter = await resolveAgentRelayAdapter(options, context.rootDir);
+    const adapter = await resolveAgentRelayAdapter(options);
     const result = await adapter.execute(buildAgentRelayEvalRequest(testCase, options));
     const actual = executionResultToHumanEvalActual(result);
     if (actual.status !== 'completed') {
@@ -240,22 +235,19 @@ function buildAgentRelayEvalRequest(
 
 async function resolveAgentRelayAdapter(
   options: AgentRelayHumanEvalExecutorOptions,
-  rootDir: string,
 ): Promise<HumanEvalExecutionAdapter> {
   if (options.adapter) return options.adapter;
   if (options.adapterFactory) return options.adapterFactory();
 
-  const { createAgentRelayExecutionAdapter } = await import('@agent-assistant/harness/agent-relay');
+  if (!options.relay) {
+    throw new Error('The agent-relay executor needs relay, adapter or adapterFactory.');
+  }
+
   return createAgentRelayExecutionAdapter({
+    relay: options.relay,
     channelId: options.channelId ?? 'agent-assistant-evals',
     workerName: options.workerName,
-    orchestratorName: options.orchestratorName ?? 'agent-assistant-eval',
-    workspaceId: options.workspaceId,
     timeoutMs: options.timeoutMs ?? DEFAULT_AGENT_RELAY_TIMEOUT_MS,
-    cwd: options.cwd ?? rootDir,
-    env: options.env,
-    binaryPath: options.binaryPath,
-    spawnWorker: options.spawnWorker,
     shutdownAfterExecute: true,
   }) as HumanEvalExecutionAdapter;
 }

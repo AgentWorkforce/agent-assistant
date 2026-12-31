@@ -6,17 +6,17 @@
  *   1. Parses argv + env into a WorkerBridgeOptions-like config.
  *   2. Instantiates the chosen CliRunner (claude / codex / opencode /
  *      gemini / bash).
- *   3. Starts a RelayAdapter, calls createRelayWorkerBridge, and keeps
- *      the process alive until SIGINT/SIGTERM.
+ *   3. Calls createRelayWorkerBridge, which joins the Relay workspace as
+ *      the worker, and keeps the process alive until SIGINT/SIGTERM.
  *
  * All bridge behavior — request parsing, CLI invocation, response
- * shaping, broker protocol — lives in
+ * shaping — lives in
  * packages/harness/src/worker-bridge/ where it is unit-tested and
  * covered by an integration test.
  */
 import process from "node:process";
 
-import { RelayAdapter } from "@agent-assistant/harness/agent-relay";
+import { createAgentRelayTransport } from "@agent-assistant/harness-relay";
 import {
   createBashCliRunner,
   createClaudeCliRunner,
@@ -32,7 +32,6 @@ type CliName = "claude" | "codex" | "opencode" | "gemini" | "bash";
 type CliOptions = {
   cli: CliName;
   cliArgs: string[];
-  channel: string;
   workerName: string;
   cwd: string;
   model?: string;
@@ -46,14 +45,16 @@ Options:
   --cli <name>            claude | codex | opencode | gemini | bash (default: claude)
   --cli-args <string>     Shell-split extra args; only meaningful for --cli bash
                           (becomes the script body passed to bash -c).
-  --channel <id>          Relay channel to listen on (default: $RELAY_CHANNEL or 'specialists')
   --worker-name <name>    Agent name to register (default: $RELAY_WORKER or 'specialist-worker')
-  --cwd <path>            Working directory for the RelayAdapter (default: process.cwd())
+  --cwd <path>            Working directory for the CLI (default: process.cwd())
   --model <id>            Model passed to the CLI (default: unset; CLI's own default)
   --timeout-ms <n>        Per-invocation timeout for the CLI subprocess (default: 120000)
   -h, --help              Show this help
 
-Env var fallbacks: RELAY_CHANNEL, RELAY_WORKER, RELAY_MODEL, BYOH_WORKER_TIMEOUT_MS
+Required env var: RELAY_WORKSPACE_KEY
+Optional env vars: RELAY_BASE_URL, and RELAY_AGENT_TOKEN to reconnect as an agent
+already registered under the worker name
+Env var fallbacks: RELAY_WORKER, RELAY_MODEL, BYOH_WORKER_TIMEOUT_MS
 `;
 
 function isCliName(value: string): value is CliName {
@@ -91,7 +92,6 @@ function splitShellArgs(input: string): string[] {
 function parseArgs(argv: readonly string[]): CliOptions {
   let cli: CliName = "claude";
   let cliArgs: string[] = [];
-  let channel = process.env.RELAY_CHANNEL ?? "specialists";
   let workerName = process.env.RELAY_WORKER ?? "specialist-worker";
   let cwd = process.cwd();
   let model = process.env.RELAY_MODEL;
@@ -124,9 +124,6 @@ function parseArgs(argv: readonly string[]): CliOptions {
       case "--cli-args":
         cliArgs = splitShellArgs(next());
         break;
-      case "--channel":
-        channel = next();
-        break;
       case "--worker-name":
         workerName = next();
         break;
@@ -147,7 +144,7 @@ function parseArgs(argv: readonly string[]): CliOptions {
     }
   }
 
-  return { cli, cliArgs, channel, workerName, cwd, model, timeoutMs };
+  return { cli, cliArgs, workerName, cwd, model, timeoutMs };
 }
 
 function selectRunner(opts: CliOptions): CliRunner {
@@ -171,16 +168,18 @@ async function main(): Promise<void> {
   const opts = parseArgs(process.argv.slice(2));
   const runner = selectRunner(opts);
 
-  const relay = new RelayAdapter({
-    cwd: opts.cwd,
-    channels: [opts.channel],
+  const workspaceKey = process.env.RELAY_WORKSPACE_KEY;
+  if (!workspaceKey) throw new Error("RELAY_WORKSPACE_KEY is required");
+
+  const relay = createAgentRelayTransport({
+    workspaceKey,
+    name: opts.workerName,
+    agentToken: process.env.RELAY_AGENT_TOKEN,
+    baseUrl: process.env.RELAY_BASE_URL,
   });
-  await relay.start();
 
   const bridge = await createRelayWorkerBridge({
     relay,
-    channelId: opts.channel,
-    workerName: opts.workerName,
     runner,
     cwd: opts.cwd,
     model: opts.model,
@@ -193,8 +192,7 @@ async function main(): Promise<void> {
     shuttingDown = true;
     console.log(`\n[byoh-worker] shutting down (${signal})...`);
     bridge.dispose();
-    await relay.release(opts.workerName).catch(() => {});
-    await relay.shutdown().catch(() => {});
+    await relay.shutdown();
     process.exit(0);
   };
 
