@@ -1,9 +1,9 @@
-import type { RelayAdapter, BrokerEvent } from "../adapter/relay-adapter.js";
-
 import {
   AGENT_RELAY_EXECUTION_REQUEST_TYPE,
   AGENT_RELAY_EXECUTION_RESULT_TYPE,
+  type AgentRelayExecutionEvent,
   type AgentRelayExecutionRequestMessage,
+  type AgentRelayExecutionTransport,
 } from "../adapter/agent-relay-adapter.js";
 import type { ExecutionResult } from "../adapter/types.js";
 
@@ -17,15 +17,11 @@ export interface RelayWorkerBridgeLogger {
 
 export interface RelayWorkerBridgeConfig {
   /**
-   * A started RelayAdapter. Caller owns its lifecycle — the bridge does
-   * NOT call relay.shutdown() on dispose. This enables both the single-
-   * process pattern (tests, embedded) and the long-running worker process
-   * pattern (CLI entrypoint).
+   * The worker's connection. The bridge starts it, which joins as
+   * `relay.name`, and answers requests sent directly to that name. The caller
+   * shuts it down: dispose() only stops handling requests.
    */
-  relay: RelayAdapter;
-  channelId: string;
-  /** Agent name the bridge registers as on the broker. */
-  workerName: string;
+  relay: AgentRelayExecutionTransport;
   runner: CliRunner;
   /** Per-invocation timeout forwarded to the runner. */
   timeoutMs?: number;
@@ -35,18 +31,11 @@ export interface RelayWorkerBridgeConfig {
   cwd?: string;
   /** Environment for the runner. Defaults to inheriting process.env. */
   env?: NodeJS.ProcessEnv;
-  /**
-   * If true, the bridge registers the worker name with the broker via
-   * relay.spawn(bash keepalive). Set to false if the caller has already
-   * registered the name (e.g., tests injecting a pre-spawned agent).
-   * Default: true.
-   */
-  registerWorker?: boolean;
   logger?: RelayWorkerBridgeLogger;
 }
 
 export interface RelayWorkerBridgeHandle {
-  /** Unsubscribe from relay events. Does NOT shut down the relay. */
+  /** Stop handling requests. Does NOT shut down the relay. */
   dispose(): void;
 }
 
@@ -79,59 +68,28 @@ function buildPrompt(request: AgentRelayExecutionRequestMessage): string {
   return messageText || systemPrompt;
 }
 
-/**
- * Register the worker on the given relay and start handling execution
- * requests. Caller owns relay lifecycle (start/shutdown); bridge owns
- * subscription lifecycle.
- *
- * Tests can inject a single shared RelayAdapter to sidestep the
- * cross-process broker-discovery pitfall where each Node process's
- * RelayAdapter spawns its own broker subprocess instead of sharing one
- * via {cwd}/.agent-relay/connection.json.
- */
+/** Join as the worker and start handling execution requests. */
 export async function createRelayWorkerBridge(
   config: RelayWorkerBridgeConfig,
 ): Promise<RelayWorkerBridgeHandle> {
   const logger = config.logger ?? consoleLogger;
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const registerWorker = config.registerWorker ?? true;
+  const workerName = config.relay.name;
   const backendId = `byoh-worker:${config.runner.id}`;
-
-  if (registerWorker) {
-    const spawnResult = await config.relay.spawn({
-      name: config.workerName,
-      cli: "bash",
-      task: "cat >/dev/null",
-      includeWorkflowConventions: false,
-    });
-    if (!spawnResult.success) {
-      throw new Error(
-        `Failed to register worker '${config.workerName}' with broker: ${spawnResult.error ?? "unknown error"}`,
-      );
-    }
-  }
-
-  logger.info("registered", {
-    workerName: config.workerName,
-    channel: config.channelId,
-    cli: config.runner.id,
-    cwd: config.cwd,
-  });
 
   let disposed = false;
 
-  const handleEvent = async (event: BrokerEvent): Promise<void> => {
+  const handleEvent = async (event: AgentRelayExecutionEvent): Promise<void> => {
     if (disposed) return;
-    if (event.kind !== "relay_inbound") return;
-    if (event.target !== config.workerName) return;
+    if (event.to !== workerName) return;
 
     let parsed: AgentRelayExecutionRequestMessage;
     try {
-      parsed = JSON.parse(event.body) as AgentRelayExecutionRequestMessage;
+      parsed = JSON.parse(event.text) as AgentRelayExecutionRequestMessage;
     } catch {
       return;
     }
-    if (parsed.type !== AGENT_RELAY_EXECUTION_REQUEST_TYPE) return;
+    if (parsed?.type !== AGENT_RELAY_EXECUTION_REQUEST_TYPE) return;
 
     const prompt = buildPrompt(parsed);
     logger.info("request", {
@@ -181,8 +139,6 @@ export async function createRelayWorkerBridge(
     try {
       await config.relay.sendMessage({
         to: parsed.replyTo.agentId,
-        from: config.workerName,
-        threadId: parsed.threadId,
         text: JSON.stringify({
           type: AGENT_RELAY_EXECUTION_RESULT_TYPE,
           turnId: parsed.turnId,
@@ -200,6 +156,20 @@ export async function createRelayWorkerBridge(
 
   const unsubscribe = config.relay.onEvent((event) => {
     void handleEvent(event);
+  });
+
+  // Subscribe first: requests queued for this name arrive as soon as it joins.
+  try {
+    await config.relay.start();
+  } catch (error) {
+    unsubscribe();
+    throw error;
+  }
+
+  logger.info("registered", {
+    workerName,
+    cli: config.runner.id,
+    cwd: config.cwd,
   });
 
   return {

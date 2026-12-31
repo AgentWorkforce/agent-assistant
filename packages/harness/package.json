@@ -60,7 +60,6 @@
     "@agent-assistant/coordination": "^0.4.37",
     "@agent-assistant/traits": "^0.4.37",
     "@agent-assistant/turn-context": "^0.4.35",
-    "@agent-relay/harness-driver": "^12.2.2",
     "@types/node": "^24.6.0",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"
@@ -71,13 +70,5 @@
   },
   "publishConfig": {
     "access": "public"
-  },
-  "peerDependencies": {
-    "@agent-relay/harness-driver": ">=12.2.2 <18"
-  },
-  "peerDependenciesMeta": {
-    "@agent-relay/harness-driver": {
-      "optional": true
-    }
   }
 }

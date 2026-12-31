@@ -238,22 +238,26 @@ Claude Code support intact while allowing other local harnesses to use the same
 
 ## Agent Relay execution adapter
 
-For long-lived local harnesses, `AgentRelayExecutionAdapter` uses Agent Relay as the local
-control plane. It publishes a typed execution request to a Relay worker and waits for a typed
-execution result on the same thread.
+`AgentRelayExecutionAdapter` sends a typed execution request to a worker over Agent Relay and
+waits for its typed result. Harness defines the messages and a small transport interface,
+`AgentRelayExecutionTransport`; [`@agent-assistant/harness-relay`](../harness-relay/README.md)
+implements it on the Relay SDK.
 
 ```ts
-import {
-  AgentRelayExecutionAdapter,
-} from '@agent-assistant/harness';
+import { createAgentRelayExecutionAdapter } from '@agent-assistant/harness/agent-relay';
+import { createAgentRelayTransport } from '@agent-assistant/harness-relay';
 
-const adapter = new AgentRelayExecutionAdapter({
-  cwd: process.cwd(),
-  channelId: 'nightcto-local-byoh',
+const adapter = createAgentRelayExecutionAdapter({
+  relay: createAgentRelayTransport({
+    workspaceKey: process.env.RELAY_WORKSPACE_KEY!,
+    name: 'nightcto-local-chat',
+  }),
   workerName: 'nightcto-local-harness',
-  orchestratorName: 'nightcto-local-chat',
 });
 ```
+
+Workers send results to the transport's `name`. Without `workerName`, requests are posted to
+`channelId`, and the transport must join that channel.
 
 The request message body is JSON with type `agent-assistant.execution-request.v1`.
 Workers reply with JSON type `agent-assistant.execution-result.v1` and an `executionResult`
@@ -264,48 +268,31 @@ such as `status: "ok"` plus `answer` and normalizes them into the same `Executio
 shape. This keeps Claude Code, Codex, OpenCode, or a custom local worker behind Relay
 instead of baking provider-specific CLI argv into the product.
 
-### spawnWorker vs worker-bridge
-
-`AgentRelayExecutionAdapter`'s `spawnWorker.enabled` spawns a bare CLI as a
-Relay agent and expects it to respond protocol-compliant messages on its own.
-That only works if the spawned CLI has MCP tools wired to send typed Relay
-messages — not the default for most CLIs. Leaving `spawnWorker.enabled`
-false and running a **worker-bridge** process separately (see next section)
-is the recommended shape; the bridge does the protocol translation so the
-CLI is just a prompt-in, text-out subprocess.
+The adapter does not start workers. Run a **worker bridge** (next section), or start any agent
+on the same workspace that speaks this protocol.
 
 ## Worker-bridge (`@agent-assistant/harness/worker-bridge`)
 
 Dual of the adapter. Listens for `agent-assistant.execution-request.v1`
-messages on a Relay channel, invokes a non-interactive CLI session
+messages sent directly to its name, invokes a non-interactive CLI session
 (`claude -p`, `codex exec`, `opencode run`, `gemini -p`, or a bash stub for
 testing), captures stdout, and replies with a correctly-shaped
 `agent-assistant.execution-result.v1` message.
 
-`RelayAdapter` starts its broker through the optional peer dependency
-`@agent-relay/harness-driver`; install it alongside this package when you use
-`@agent-assistant/harness/agent-relay`:
-
-```sh
-npm install @agent-assistant/harness @agent-relay/harness-driver
-```
-
 ```ts
-// RelayAdapter wraps @agent-relay/harness-driver's broker client. It was
-// exported by @agent-relay/sdk up to 6.x; the SDK no longer ships it.
-import { RelayAdapter } from '@agent-assistant/harness/agent-relay';
 import {
   createClaudeCliRunner,
   createRelayWorkerBridge,
 } from '@agent-assistant/harness/worker-bridge';
+import { createAgentRelayTransport } from '@agent-assistant/harness-relay';
 
-const relay = new RelayAdapter({ cwd: process.cwd(), channels: ['specialists'] });
-await relay.start();
+const relay = createAgentRelayTransport({
+  workspaceKey: process.env.RELAY_WORKSPACE_KEY!,
+  name: 'specialist-worker',
+});
 
 const bridge = await createRelayWorkerBridge({
   relay,
-  channelId: 'specialists',
-  workerName: 'specialist-worker',
   runner: createClaudeCliRunner(),
   timeoutMs: 120_000,
 });
@@ -314,6 +301,12 @@ const bridge = await createRelayWorkerBridge({
 bridge.dispose();
 await relay.shutdown();
 ```
+
+The bridge starts the transport, which joins the workspace as `name`. Do not
+start it first: requests that arrive before the bridge listens are lost.
+
+The bridge passes the CLI the request's system prompt and message text. It does
+not pass the developer prompt, context blocks or tools.
 
 Runners provided: `createClaudeCliRunner`, `createCodexCliRunner`,
 `createOpenCodeCliRunner`, `createGeminiCliRunner`, and
@@ -326,22 +319,20 @@ your own CLI or embedded function.
 
 The adapter + bridge are intentionally separate processes in production:
 the adapter lives wherever your orchestrator runs, the bridge lives on the
-machine/container that should actually invoke the CLI. Cross-process broker
-discovery happens via `{cwd}/.agent-relay/connection.json`.
+machine/container that should actually invoke the CLI. They find each other by
+name in a shared Relay workspace.
 
 `packages/webhook-runtime/examples/byoh-worker.ts` is a thin wrapper over
-this API that exposes `--cli`, `--channel`, `--worker-name`, `--model`, and
+this API that exposes `--cli`, `--worker-name`, `--model`, and
 `--timeout-ms` flags for the two-terminal local-experimentation flow.
 
 ## Public API
 
 ```ts
 import {
-  AgentRelayExecutionAdapter,
   HarnessConfigError,
   LocalCommandExecutionAdapter,
   OpenRouterExecutionAdapter,
-  createAgentRelayExecutionAdapter,
   createHarness,
   createLocalCommandAdapter,
   createOpenRouterAdapter,

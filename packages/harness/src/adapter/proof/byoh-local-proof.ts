@@ -1,8 +1,10 @@
-import { RelayAdapter } from '../relay-adapter.js';
 import { createConnectivityLayer } from '@agent-assistant/connectivity';
 import { createTraitsProvider, type TraitsProvider } from '@agent-assistant/traits';
 import type { ConnectivityLayer, ConnectivitySignal } from '@agent-assistant/connectivity';
-import type { BrokerEvent } from '../relay-adapter.js';
+import type {
+  AgentRelayExecutionEvent,
+  AgentRelayExecutionTransport,
+} from '../agent-relay-transport.js';
 
 import type {
   ExecutionAdapter,
@@ -161,9 +163,7 @@ export interface ByohLocalProofConfig {
   adapter: ExecutionAdapter;
   relay: ProofRelayTransport;
   relayConfig: {
-    cwd?: string;
     channelId: string;
-    workspaceId?: string;
   };
   connectivity?: ConnectivityLayer;
   traitsProvider?: TraitsProvider;
@@ -288,17 +288,22 @@ function buildExecutionRequest(
     }));
 }
 
-function toRelayChannelMessage(event: BrokerEvent): RelayChannelMessage | null {
-  if (event.kind !== 'relay_inbound') {
-    return null;
+function readThreadId(text: string): string {
+  try {
+    const { threadId } = JSON.parse(text) as { threadId?: unknown };
+    return typeof threadId === 'string' ? threadId : '';
+  } catch {
+    return '';
   }
+}
 
+function toRelayChannelMessage(event: AgentRelayExecutionEvent): RelayChannelMessage {
   return {
-    eventId: event.event_id,
+    eventId: event.id,
     from: event.from,
-    channel: event.target,
-    threadId: event.thread_id ?? '',
-    text: event.body,
+    channel: event.to.replace(/^#/, ''),
+    threadId: readThreadId(event.text),
+    text: event.text,
     receivedAt: new Date().toISOString(),
   };
 }
@@ -312,41 +317,38 @@ function isValidationVerdictMessage(value: unknown): value is RelayValidationVer
   return candidate.type === 'validation-verdict' && typeof candidate.threadId === 'string';
 }
 
+/** `connect` returns a transport named `agentId` that joins the proof channel. */
 export function createAgentRelayProofTransport(config: {
-  cwd?: string;
-  channelId: string;
-  workspaceId?: string;
+  connect(agentId: string): AgentRelayExecutionTransport;
 }): ProofRelayTransport {
-  const relay = new RelayAdapter({
-    cwd: config.cwd ?? process.cwd(),
-    channels: [config.channelId],
-  });
-  const registeredAgents = new Set<string>();
+  const agents = new Map<string, AgentRelayExecutionTransport>();
+
+  const requireAgent = (agentId: string | undefined): AgentRelayExecutionTransport => {
+    const agent = agentId ? agents.get(agentId) : undefined;
+    if (!agent) {
+      throw new Error(`Relay agent "${agentId ?? ''}" must be registered first.`);
+    }
+    return agent;
+  };
 
   return {
     async registerAgent(input) {
-      registeredAgents.add(input.agentId);
-      await relay.start();
+      let agent = agents.get(input.agentId);
+      if (!agent) {
+        agent = config.connect(input.agentId);
+        agents.set(input.agentId, agent);
+      }
+      await agent.start();
     },
     async publish(input) {
-      await relay.start();
-      const published = await relay.sendMessage({
-        to: input.channel,
+      const { id } = await requireAgent(input.from).sendMessage({
+        to: `#${input.channel}`,
         text: input.text,
-        from: input.from,
-        threadId: input.threadId,
-        ...(config.workspaceId ? { workspaceId: config.workspaceId } : {}),
       });
-
-      return {
-        eventId: published.event_id,
-        targets: published.targets,
-      };
+      return { eventId: id, targets: [input.channel] };
     },
     subscribe(input) {
-      if (!registeredAgents.has(input.agentId)) {
-        throw new Error(`Relay agent "${input.agentId}" must be registered before subscribing.`);
-      }
+      const agent = requireAgent(input.agentId);
 
       const queued: RelayChannelMessage[] = [];
       const waiters: Array<{
@@ -377,9 +379,9 @@ export function createAgentRelayProofTransport(config: {
         queued.push(message);
       };
 
-      const unsubscribeFromEvents = relay.onEvent((event) => {
+      const unsubscribeFromEvents = agent.onEvent((event) => {
         const message = toRelayChannelMessage(event);
-        if (!message || message.channel !== input.channel) {
+        if (message.channel !== input.channel) {
           return;
         }
         deliver(message);
@@ -421,7 +423,7 @@ export function createAgentRelayProofTransport(config: {
       };
     },
     async shutdown() {
-      await relay.shutdown();
+      await Promise.all([...agents.values()].map((agent) => agent.shutdown?.()));
     },
   };
 }

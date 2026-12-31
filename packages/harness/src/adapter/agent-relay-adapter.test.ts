@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { BrokerEvent, RelaySpawnRequest, SendMessageInput } from './relay-adapter.js';
 
 import {
   AGENT_RELAY_EXECUTION_REQUEST_TYPE,
   AGENT_RELAY_EXECUTION_RESULT_TYPE,
   AgentRelayExecutionAdapter,
 } from './agent-relay-adapter.js';
-import type { AgentRelayExecutionTransport } from './agent-relay-adapter.js';
+import type {
+  AgentRelayExecutionEvent,
+  AgentRelayExecutionSendInput,
+  AgentRelayExecutionTransport,
+} from './agent-relay-adapter.js';
 import type { ExecutionRequest, ExecutionResult } from './types.js';
 
 function baseRequest(): ExecutionRequest {
@@ -34,24 +37,23 @@ function baseRequest(): ExecutionRequest {
 }
 
 class FakeRelayTransport implements AgentRelayExecutionTransport {
+  readonly name = 'nightcto';
   started = false;
-  sent: SendMessageInput[] = [];
-  spawned: RelaySpawnRequest[] = [];
-  agents: Array<{ name: string }> = [];
-  private listeners: Array<(event: BrokerEvent) => void> = [];
+  sent: AgentRelayExecutionSendInput[] = [];
+  private listeners: Array<(event: AgentRelayExecutionEvent) => void> = [];
 
   constructor(private readonly options: {
     respond?: boolean;
     failSend?: boolean;
-    failSpawn?: boolean;
-    responseBody?: (input: SendMessageInput) => Record<string, unknown>;
+    from?: string;
+    responseBody?: (input: AgentRelayExecutionSendInput) => Record<string, unknown>;
   } = {}) {}
 
   async start(): Promise<void> {
     this.started = true;
   }
 
-  async sendMessage(input: SendMessageInput): Promise<{ event_id: string; targets: string[] }> {
+  async sendMessage(input: AgentRelayExecutionSendInput): Promise<{ id: string }> {
     if (this.options.failSend) {
       throw new Error('publish failed');
     }
@@ -74,20 +76,18 @@ class FakeRelayTransport implements AgentRelayExecutionTransport {
         };
 
         this.emit({
-          kind: 'relay_inbound',
-          event_id: 'evt-result-1',
-          from: 'local-worker',
-          target: input.from ?? 'agent-assistant',
-          thread_id: input.threadId,
-          body: JSON.stringify(body),
+          id: 'msg-result-1',
+          from: this.options.from ?? 'local-worker',
+          to: this.name,
+          text: JSON.stringify(body),
         });
       });
     }
 
-    return { event_id: 'evt-request-1', targets: [input.to] };
+    return { id: 'msg-request-1' };
   }
 
-  onEvent(listener: (event: BrokerEvent) => void): () => void {
+  onEvent(listener: (event: AgentRelayExecutionEvent) => void): () => void {
     this.listeners.push(listener);
     return () => {
       const index = this.listeners.indexOf(listener);
@@ -97,21 +97,7 @@ class FakeRelayTransport implements AgentRelayExecutionTransport {
     };
   }
 
-  async listAgents(): Promise<Array<{ name: string }>> {
-    return this.agents;
-  }
-
-  async spawn(request: RelaySpawnRequest): Promise<{ success: boolean; name: string }> {
-    if (this.options.failSpawn) {
-      return { success: false, name: request.name };
-    }
-
-    this.spawned.push(request);
-    this.agents.push({ name: request.name });
-    return { success: true, name: request.name };
-  }
-
-  emit(event: BrokerEvent): void {
+  emit(event: AgentRelayExecutionEvent): void {
     for (const listener of [...this.listeners]) {
       listener(event);
     }
@@ -124,7 +110,6 @@ describe('AgentRelayExecutionAdapter', () => {
     const adapter = new AgentRelayExecutionAdapter({
       relay,
       workerName: 'local-worker',
-      orchestratorName: 'nightcto',
       channelId: 'nightcto-local',
       now: () => new Date('2026-04-21T10:00:00.000Z').getTime(),
     });
@@ -135,9 +120,7 @@ describe('AgentRelayExecutionAdapter', () => {
     expect(relay.sent).toHaveLength(1);
     expect(relay.sent[0]).toMatchObject({
       to: 'local-worker',
-      from: 'nightcto',
-      threadId: 'thread-1',
-      data: {
+      metadata: {
         type: AGENT_RELAY_EXECUTION_REQUEST_TYPE,
         turnId: 'turn-1',
         threadId: 'thread-1',
@@ -203,7 +186,6 @@ describe('AgentRelayExecutionAdapter', () => {
     const adapter = new AgentRelayExecutionAdapter({
       relay,
       workerName: 'local-worker',
-      orchestratorName: 'nightcto',
       channelId: 'nightcto-local',
     });
 
@@ -229,29 +211,6 @@ describe('AgentRelayExecutionAdapter', () => {
         },
         normalizedFromRelayWorker: true,
       },
-    });
-  });
-
-  it('auto-spawns the configured worker before publishing when requested', async () => {
-    const relay = new FakeRelayTransport();
-    const adapter = new AgentRelayExecutionAdapter({
-      relay,
-      workerName: 'local-worker',
-      spawnWorker: {
-        enabled: true,
-        cli: 'claude',
-        model: 'sonnet',
-      },
-    });
-
-    await adapter.execute(baseRequest());
-
-    expect(relay.spawned).toHaveLength(1);
-    expect(relay.spawned[0]).toMatchObject({
-      name: 'local-worker',
-      cli: 'claude',
-      model: 'sonnet',
-      includeWorkflowConventions: true,
     });
   });
 
@@ -300,7 +259,7 @@ describe('AgentRelayExecutionAdapter', () => {
 
   it('returns cancelled without publishing when the request signal aborts during relay.start', async () => {
     // Codex P1 regression: AbortSignal does NOT replay past abort events,
-    // so a signal that fires while we're awaiting relay.start() / ensureWorker()
+    // so a signal that fires while we're awaiting relay.start()
     // must still short-circuit before the message is published. Asserting via
     // an instrumented transport whose start() flips the abort during its await.
     const abortController = new AbortController();
@@ -332,21 +291,26 @@ describe('AgentRelayExecutionAdapter', () => {
     expect(result.error?.retryable).toBe(true);
   });
 
-  it('maps worker spawn failures to retryable backend execution errors', async () => {
+  it('posts to the channel when no worker is named', async () => {
+    const relay = new FakeRelayTransport();
+    const adapter = new AgentRelayExecutionAdapter({ relay, channelId: 'nightcto-local' });
+
+    const result = await adapter.execute(baseRequest());
+
+    expect(result.status).toBe('completed');
+    expect(relay.sent[0]?.to).toBe('#nightcto-local');
+  });
+
+  it('ignores results from anyone but the named worker', async () => {
     const adapter = new AgentRelayExecutionAdapter({
-      relay: new FakeRelayTransport({ failSpawn: true }),
+      relay: new FakeRelayTransport({ from: 'someone-else' }),
       workerName: 'local-worker',
-      spawnWorker: {
-        enabled: true,
-        cli: 'claude',
-      },
+      timeoutMs: 20,
     });
 
     const result = await adapter.execute(baseRequest());
 
-    expect(result.status).toBe('failed');
-    expect(result.error?.code).toBe('backend_execution_error');
-    expect(result.error?.retryable).toBe(true);
+    expect(result.error?.code).toBe('timeout');
   });
 
   it('times out when no matching execution result arrives', async () => {
@@ -363,7 +327,7 @@ describe('AgentRelayExecutionAdapter', () => {
   });
 
   it('reports unsupported negotiation for attachment-required turns', () => {
-    const adapter = new AgentRelayExecutionAdapter();
+    const adapter = new AgentRelayExecutionAdapter({ relay: new FakeRelayTransport() });
     const negotiation = adapter.negotiate({
       ...baseRequest(),
       message: {

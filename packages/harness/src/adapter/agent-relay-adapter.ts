@@ -1,10 +1,4 @@
-import { RelayAdapter } from './relay-adapter.js';
-import type {
-  BrokerEvent,
-  RelaySpawnRequest,
-  SendMessageInput,
-} from './relay-adapter.js';
-
+import type { AgentRelayExecutionTransport } from './agent-relay-transport.js';
 import {
   EXECUTION_CONTRACT_SCHEMA_VERSION,
   type ExecutionAdapter,
@@ -21,7 +15,6 @@ export const AGENT_RELAY_EXECUTION_REQUEST_TYPE = 'agent-assistant.execution-req
 export const AGENT_RELAY_EXECUTION_RESULT_TYPE = 'agent-assistant.execution-result.v1';
 
 const DEFAULT_CHANNEL_ID = 'agent-assistant-execution';
-const DEFAULT_ORCHESTRATOR_NAME = 'agent-assistant';
 const DEFAULT_TIMEOUT_MS = 60_000;
 
 const DEFAULT_CAPABILITIES: ExecutionCapabilities = {
@@ -66,39 +59,15 @@ export interface AgentRelayExecutionResultMessage {
   result?: ExecutionResult;
 }
 
-export interface AgentRelayExecutionTransport {
-  start(): Promise<void>;
-  sendMessage(input: SendMessageInput): Promise<{ event_id: string; targets: string[] }>;
-  onEvent(listener: (event: BrokerEvent) => void): () => void;
-  listAgents?(): Promise<Array<{ name: string }>>;
-  spawn?(request: RelaySpawnRequest): Promise<{ success: boolean; name: string; error?: string }>;
-  shutdown?(): Promise<void>;
-}
-
-export interface AgentRelayWorkerSpawnConfig {
-  enabled?: boolean;
-  name?: string;
-  cli: string;
-  task?: string;
-  model?: string;
-  cwd?: string;
-  team?: string;
-  includeWorkflowConventions?: boolean;
-}
-
 export interface AgentRelayExecutionAdapterConfig {
+  /** The orchestrator's connection. Workers send results to `relay.name`. */
+  relay: AgentRelayExecutionTransport;
   backendId?: string;
-  cwd?: string;
-  env?: NodeJS.ProcessEnv;
-  binaryPath?: string;
+  /** Receives requests when `workerName` is not set. */
   channelId?: string;
   workerName?: string;
-  orchestratorName?: string;
-  workspaceId?: string;
   timeoutMs?: number;
   capabilities?: ExecutionCapabilities;
-  relay?: AgentRelayExecutionTransport;
-  spawnWorker?: AgentRelayWorkerSpawnConfig;
   now?: () => number;
   shutdownAfterExecute?: boolean;
 }
@@ -433,61 +402,26 @@ function parseResultMessage(raw: string): AgentRelayExecutionResultMessage | nul
   } as AgentRelayExecutionResultMessage;
 }
 
-function buildDefaultWorkerTask(input: {
-  orchestratorName: string;
-  channelId: string;
-}): string {
-  return [
-    'You are an Agent Assistant local execution worker connected through Agent Relay.',
-    `Wait for Relay messages from ${input.orchestratorName} containing JSON with type "${AGENT_RELAY_EXECUTION_REQUEST_TYPE}".`,
-    'For each request, preserve the assistant identity and instructions inside request.instructions.',
-    'Use only the tools described by request.tools and respect read-only metadata.',
-    'Send the result back to the sender on the same thread using Relay messaging.',
-    `The response body must be JSON with type "${AGENT_RELAY_EXECUTION_RESULT_TYPE}", the same turnId/threadId, and an executionResult shaped exactly like Agent Assistant ExecutionResult.`,
-    'Use executionResult.status "completed" for successful turns, not "ok" or "success".',
-    'Put the final assistant response in executionResult.output.text, not top-level answer/text.',
-    'Minimum successful response shape: {"type":"agent-assistant.execution-result.v1","turnId":"<same>","threadId":"<same>","executionResult":{"backendId":"agent-relay-worker","status":"completed","output":{"text":"<final response>"}}}.',
-    `Default channel: ${input.channelId}.`,
-  ].join('\n');
-}
-
-function relayInbound(event: BrokerEvent): Extract<BrokerEvent, { kind: 'relay_inbound' }> | null {
-  return event.kind === 'relay_inbound' ? event : null;
-}
-
 export class AgentRelayExecutionAdapter implements ExecutionAdapter {
   readonly backendId: string;
 
   private readonly relay: AgentRelayExecutionTransport;
   private readonly channelId: string;
   private readonly workerName?: string;
-  private readonly orchestratorName: string;
-  private readonly workspaceId?: string;
   private readonly timeoutMs: number;
   private readonly capabilities: ExecutionCapabilities;
-  private readonly spawnWorker?: AgentRelayWorkerSpawnConfig;
   private readonly now: () => number;
   private readonly shutdownAfterExecute: boolean;
 
-  constructor(config: AgentRelayExecutionAdapterConfig = {}) {
+  constructor(config: AgentRelayExecutionAdapterConfig) {
     this.backendId = config.backendId ?? 'agent-relay';
     this.channelId = config.channelId ?? DEFAULT_CHANNEL_ID;
     this.workerName = config.workerName;
-    this.orchestratorName = config.orchestratorName ?? DEFAULT_ORCHESTRATOR_NAME;
-    this.workspaceId = config.workspaceId;
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.capabilities = cloneCapabilities(config.capabilities ?? DEFAULT_CAPABILITIES);
-    this.spawnWorker = config.spawnWorker;
     this.now = config.now ?? Date.now;
     this.shutdownAfterExecute = config.shutdownAfterExecute ?? false;
-    this.relay =
-      config.relay ??
-      new RelayAdapter({
-        cwd: config.cwd ?? process.cwd(),
-        channels: [this.channelId],
-        binaryPath: config.binaryPath,
-        env: config.env,
-      });
+    this.relay = config.relay;
   }
 
   describeCapabilities(): ExecutionCapabilities {
@@ -566,10 +500,9 @@ export class AgentRelayExecutionAdapter implements ExecutionAdapter {
 
     try {
       await this.relay.start();
-      // Re-check cancellation after each async setup step. AbortSignal does
+      // Re-check cancellation after the async setup step. AbortSignal does
       // NOT replay past abort events, so a signal that fires during
-      // `relay.start()` or `ensureWorker()` would be missed by the
-      // addEventListener call below. Short-circuit to a `cancelled` result
+      // `relay.start()` would be missed by the addEventListener call below. Short-circuit to a `cancelled` result
       // before publishing any Relay message that would trigger backend work.
       if (request.signal?.aborted) {
         const completedAt = this.now();
@@ -584,25 +517,6 @@ export class AgentRelayExecutionAdapter implements ExecutionAdapter {
           },
           trace: buildTrace(startedAt, completedAt, degraded, [
             { type: 'failure', at: toIso(completedAt), data: { phase: 'after_relay_start', cancelled: true } },
-          ]),
-          degradation: negotiation.degraded ? negotiation.reasons : undefined,
-        });
-      }
-
-      await this.ensureWorker();
-      if (request.signal?.aborted) {
-        const completedAt = this.now();
-        return finish({
-          schemaVersion: EXECUTION_CONTRACT_SCHEMA_VERSION,
-          backendId: this.backendId,
-          status: 'failed',
-          error: {
-            code: 'cancelled',
-            message: 'Execution request was cancelled before Relay handoff.',
-            retryable: false,
-          },
-          trace: buildTrace(startedAt, completedAt, degraded, [
-            { type: 'failure', at: toIso(completedAt), data: { phase: 'after_ensure_worker', cancelled: true } },
           ]),
           degradation: negotiation.degraded ? negotiation.reasons : undefined,
         });
@@ -673,16 +587,11 @@ export class AgentRelayExecutionAdapter implements ExecutionAdapter {
         request.signal?.addEventListener('abort', abortFromRequest, { once: true });
 
         unsubscribe = this.relay.onEvent((event) => {
-          const inbound = relayInbound(event);
-          if (!inbound) {
+          if (this.workerName && event.from !== this.workerName) {
             return;
           }
 
-          if (this.workerName && inbound.from !== this.workerName) {
-            return;
-          }
-
-          const parsed = parseResultMessage(inbound.body);
+          const parsed = parseResultMessage(event.text);
           if (!parsed || parsed.turnId !== request.turnId || parsed.threadId !== threadId) {
             return;
           }
@@ -706,7 +615,7 @@ export class AgentRelayExecutionAdapter implements ExecutionAdapter {
                     data: {
                       channelId: this.channelId,
                       target,
-                      eventId: inbound.event_id,
+                      eventId: event.id,
                     },
                   },
                 ]),
@@ -720,7 +629,7 @@ export class AgentRelayExecutionAdapter implements ExecutionAdapter {
           threadId,
           request,
           replyTo: {
-            agentId: this.orchestratorName,
+            agentId: this.relay.name,
             channelId: this.channelId,
           },
           sentAt: toIso(startedAt),
@@ -730,7 +639,7 @@ export class AgentRelayExecutionAdapter implements ExecutionAdapter {
         // aborts, but if the signal fires synchronously between listener
         // registration and sendMessage's microtask we still want to bail
         // before triggering backend work. Belt-and-suspenders with the post-
-        // ensureWorker check above.
+        // start check above.
         if (request.signal?.aborted) {
           abortFromRequest();
           return;
@@ -738,12 +647,9 @@ export class AgentRelayExecutionAdapter implements ExecutionAdapter {
 
         void this.relay
           .sendMessage({
-            to: target,
+            to: this.workerName ?? `#${this.channelId.replace(/^#/, '')}`,
             text: JSON.stringify(message),
-            from: this.orchestratorName,
-            threadId,
-            ...(this.workspaceId ? { workspaceId: this.workspaceId } : {}),
-            data: {
+            metadata: {
               type: AGENT_RELAY_EXECUTION_REQUEST_TYPE,
               turnId: request.turnId,
               threadId,
@@ -797,66 +703,16 @@ export class AgentRelayExecutionAdapter implements ExecutionAdapter {
       }
     }
   }
-
-  private async ensureWorker(): Promise<void> {
-    if (!this.spawnWorker?.enabled) {
-      return;
-    }
-
-    const workerName = this.spawnWorker.name ?? this.workerName;
-    if (!workerName) {
-      throw new Error('Agent Relay worker auto-spawn requires workerName or spawnWorker.name.');
-    }
-
-    if (!this.relay.spawn) {
-      throw new Error('Configured Agent Relay transport does not support worker spawning.');
-    }
-
-    if (this.relay.listAgents) {
-      const agents = await this.relay.listAgents();
-      if (agents.some((agent) => agent.name === workerName)) {
-        return;
-      }
-    }
-
-    const result = await this.relay.spawn({
-      name: workerName,
-      cli: this.spawnWorker.cli,
-      task:
-        this.spawnWorker.task ??
-        buildDefaultWorkerTask({
-          orchestratorName: this.orchestratorName,
-          channelId: this.channelId,
-        }),
-      model: this.spawnWorker.model,
-      cwd: this.spawnWorker.cwd,
-      team: this.spawnWorker.team,
-      includeWorkflowConventions: this.spawnWorker.includeWorkflowConventions ?? true,
-      // Requests go to `workerName` when set; otherwise they are posted to
-      // the channel, so the auto-spawned worker must join it to receive them.
-      ...(this.workerName ? {} : { channels: [this.channelId] }),
-    });
-
-    if (!result.success) {
-      throw new Error(result.error ?? `Failed to spawn Agent Relay worker "${workerName}".`);
-    }
-  }
 }
 
 export function createAgentRelayExecutionAdapter(
-  config: AgentRelayExecutionAdapterConfig = {},
+  config: AgentRelayExecutionAdapterConfig,
 ): ExecutionAdapter {
   return new AgentRelayExecutionAdapter(config);
 }
 
-export { RelayAdapter } from './relay-adapter.js';
 export type {
-  BrokerEvent,
-  RelayAdapterOptions,
-  RelayAgentInfo,
-  RelayReleaseResult,
-  RelaySpawnRequest,
-  RelaySpawnResult,
-  SendMessageInput,
-  SendMessageResult,
-} from './relay-adapter.js';
+  AgentRelayExecutionEvent,
+  AgentRelayExecutionSendInput,
+  AgentRelayExecutionTransport,
+} from './agent-relay-transport.js';
