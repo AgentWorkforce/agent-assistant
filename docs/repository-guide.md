@@ -94,6 +94,7 @@ See:
 | `@agent-assistant/coordination` | Coordinator/specialist orchestration and synthesis contracts | **IMPLEMENTED** |
 | `@agent-assistant/traits` | Assistant identity traits: voice, style, behavior defaults | **IMPLEMENTED** |
 | `@agent-assistant/harness` | Bounded iterative assistant-turn runtime with truthful stop semantics | **IMPLEMENTED** |
+| `@agent-assistant/harness-relay` | Agent Relay transport for the harness execution adapter and worker bridge | **IMPLEMENTED** |
 | `@agent-assistant/turn-context` | Turn-scoped assistant-facing context assembly | **IMPLEMENTED** |
 | `@agent-assistant/memory` | Assistant-scoped memory composition over relay memory | **IMPLEMENTED** |
 | `@agent-assistant/vfs` | Provider-neutral virtual filesystem contracts and Bash CLI runner | **IMPLEMENTED** |
