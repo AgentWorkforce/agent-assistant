@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   registerSlackSpecialistConsumer,
   type WebhookRegistry,
@@ -79,7 +81,7 @@ export const personaCatalog: Record<string, Persona> = {
   "byoh-relay": {
     id: "byoh-relay",
     description:
-      "BYOH path. Factory dynamic-imports @agent-assistant/harness and routes execution through createAgentRelayExecutionAdapter. Needs Relay broker running and env vars: RELAY_CHANNEL, RELAY_WORKER, RELAY_AUTO_SPAWN, RELAY_CLI, RELAY_MODEL.",
+      "BYOH path. Routes execution through createAgentRelayExecutionAdapter to a worker on the same Relay workspace. Needs RELAY_WORKSPACE_KEY; optional env vars: RELAY_BASE_URL, RELAY_CHANNEL, RELAY_WORKER.",
     register(registry) {
       registerSlackSpecialistConsumer(registry, {
         id: "byoh-relay",
@@ -88,31 +90,28 @@ export const personaCatalog: Record<string, Persona> = {
         egress: ({ consumerId, event, response }) =>
           logEgress(consumerId, event, response),
         specialistFactory: async ({ event, instruction }) => {
-          // createAgentRelayExecutionAdapter is intentionally exposed only
-          // on the /agent-relay subpath so workerd bundles of the harness
-          // package stay clean. Importing from the main entry silently
-          // returns a module without the function.
-          const moduleName = "@agent-assistant/harness/agent-relay";
-          const mod = (await import(moduleName)) as {
-            createAgentRelayExecutionAdapter?: (config: unknown) => {
-              execute: (request: unknown) => Promise<unknown>;
-            };
-          };
-          if (!mod.createAgentRelayExecutionAdapter) {
-            throw new Error(
-              "createAgentRelayExecutionAdapter not exported from @agent-assistant/harness/agent-relay — ensure @agent-assistant/harness >=0.3.8 is installed",
-            );
+          const workspaceKey = process.env.RELAY_WORKSPACE_KEY;
+          if (!workspaceKey) {
+            throw new Error("byoh-relay requires the RELAY_WORKSPACE_KEY env var");
           }
 
-          const adapter = mod.createAgentRelayExecutionAdapter({
+          const { createAgentRelayExecutionAdapter } = await import(
+            "@agent-assistant/harness/agent-relay"
+          );
+          const { createAgentRelayTransport } = await import(
+            "@agent-assistant/harness-relay"
+          );
+
+          const adapter = createAgentRelayExecutionAdapter({
+            // Events can overlap, and a name can only be registered once.
+            relay: createAgentRelayTransport({
+              workspaceKey,
+              name: `webhook-runtime-${randomUUID()}`,
+              baseUrl: process.env.RELAY_BASE_URL,
+            }),
             channelId: process.env.RELAY_CHANNEL ?? "specialists",
             workerName: process.env.RELAY_WORKER ?? "specialist-worker",
-            spawnWorker: {
-              enabled: process.env.RELAY_AUTO_SPAWN === "true",
-              cli: process.env.RELAY_CLI ?? "claude",
-              name: process.env.RELAY_WORKER,
-              model: process.env.RELAY_MODEL,
-            },
+            shutdownAfterExecute: true,
           });
 
           return {
