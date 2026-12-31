@@ -321,6 +321,36 @@ describe('runByohLocalProof', () => {
     expect(JSON.parse(relay.published[1]!.text).type).toBe('validation-verdict');
   });
 
+  it('waits for the specialist to join before publishing the result', async () => {
+    const relay = createInMemoryRelayTransport();
+    let specialistJoined = false;
+    const { registerAgent, publish } = relay;
+    relay.registerAgent = async (input) => {
+      await registerAgent(input);
+      if (input.agentId === 'validation-specialist') {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        specialistJoined = true;
+      }
+    };
+    relay.publish = async (input) => {
+      expect(specialistJoined).toBe(true);
+      return publish(input);
+    };
+
+    const result = await runByohLocalProof(
+      {
+        assembler: createTurnContextAssembler(),
+        adapter: createAdapter(),
+        relay,
+        relayConfig: { channelId: 'byoh-local-proof' },
+        timeoutMs: 1_000,
+      },
+      { type: 'completed-no-tools', message: 'Validate the proof slice.' },
+    );
+
+    expect(result.relayCoordinated).toBe(true);
+  });
+
   it('surfaces specialist timeout failures instead of masking them behind orchestrator timeout', async () => {
     const relay = createInMemoryRelayTransport({ dropExecutionResult: true });
 

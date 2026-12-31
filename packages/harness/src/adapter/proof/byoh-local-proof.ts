@@ -495,6 +495,8 @@ export async function runByohLocalProof(
   let verdictEventId: string | undefined;
 
   try {
+    await Promise.race([validationHandler.ready, handlerFailure]);
+
     const executionMessage: RelayExecutionResultMessage = {
       type: 'execution-result',
       scenario: scenario.type,
