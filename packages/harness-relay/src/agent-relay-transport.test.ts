@@ -16,6 +16,7 @@ const server = vi.hoisted(() => ({
   relayOptions: [] as Array<Record<string, unknown>>,
   disconnects: 0,
   failJoin: false,
+  failRelease: false,
 }));
 
 // The real AgentRelay runs over fake messaging, so registration, event names
@@ -72,6 +73,7 @@ vi.mock('@agent-relay/sdk', async (importOriginal) => {
         return { id: `id-${name}`, name, token: `token-${name}` };
       },
       release: async ({ name, deleteAgent }: { name: string; deleteAgent?: boolean }) => {
+        if (server.failRelease) throw fail('transport_error');
         if (deleteAgent) server.agents.delete(name);
         return {};
       },
@@ -115,6 +117,7 @@ describe('AgentRelayTransport', () => {
     server.relayOptions.length = 0;
     server.disconnects = 0;
     server.failJoin = false;
+    server.failRelease = false;
   });
 
   it('registers its name once and passes the workspace options to the SDK', async () => {
@@ -223,6 +226,22 @@ describe('AgentRelayTransport', () => {
     expect(server.disconnects).toBe(1);
     expect(server.agents.has('worker')).toBe(true);
 
+    await transport.shutdown();
+    expect(server.agents.has('worker')).toBe(false);
+  });
+
+  it('reports a failed release and retries it before registering again', async () => {
+    const onError = vi.fn();
+    const transport = createAgentRelayTransport({ ...options, onError });
+    await transport.start();
+    server.failRelease = true;
+
+    await transport.shutdown();
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: 'transport_error' }));
+    expect(server.agents.has('worker')).toBe(true);
+
+    server.failRelease = false;
+    await transport.start();
     await transport.shutdown();
     expect(server.agents.has('worker')).toBe(false);
   });

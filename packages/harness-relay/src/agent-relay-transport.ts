@@ -26,8 +26,8 @@ export interface AgentRelayTransportOptions {
 type AgentClient = Awaited<ReturnType<AgentRelay['workspace']['reconnect']>>;
 
 interface Session {
+  relay: AgentRelay;
   client: AgentClient;
-  close(): Promise<void>;
 }
 
 // A direct message arrives as `dm.received`, not `message.created`. A reply to
@@ -43,6 +43,8 @@ export class AgentRelayTransport implements AgentRelayExecutionTransport {
   private readonly options: AgentRelayTransportOptions;
   private readonly listeners = new Set<{ notify: (event: AgentRelayExecutionEvent) => void }>();
   private session: Session | undefined;
+  /** The registration to delete. Kept until that succeeds, so a failed attempt is retried. */
+  private registration: Session | undefined;
   private lifecycle: Promise<void> = Promise.resolve();
 
   constructor(options: AgentRelayTransportOptions) {
@@ -52,7 +54,9 @@ export class AgentRelayTransport implements AgentRelayExecutionTransport {
 
   start(): Promise<void> {
     return this.enqueue(async () => {
-      this.session ??= await this.connect();
+      if (this.session) return;
+      await this.releaseName();
+      this.session = await this.connect();
     });
   }
 
@@ -60,7 +64,8 @@ export class AgentRelayTransport implements AgentRelayExecutionTransport {
     return this.enqueue(async () => {
       const session = this.session;
       this.session = undefined;
-      await session?.close();
+      await session?.relay.events.disconnect();
+      await this.releaseName();
     });
   }
 
@@ -97,17 +102,8 @@ export class AgentRelayTransport implements AgentRelayExecutionTransport {
     const client = agentToken
       ? await relay.workspace.reconnect({ apiToken: agentToken })
       : await this.register(relay);
-
-    const close = async (): Promise<void> => {
-      try {
-        await relay.events.disconnect();
-        if (!agentToken) {
-          await relay.workspace.release({ name: client.name, deleteAgent: true });
-        }
-      } catch (error) {
-        this.reportError(error);
-      }
-    };
+    const session = { relay, client };
+    if (!agentToken) this.registration = session;
 
     try {
       if (client.name !== this.name) {
@@ -120,11 +116,27 @@ export class AgentRelayTransport implements AgentRelayExecutionTransport {
         relay.addListener(type, (event) => this.receive(event));
       }
     } catch (error) {
-      await close();
+      await relay.events.disconnect();
+      await this.releaseName();
       throw error;
     }
 
-    return { client, close };
+    return session;
+  }
+
+  /** Reports a failure instead of throwing: callers shut down after they have their result. */
+  private async releaseName(): Promise<void> {
+    if (!this.registration) return;
+    const { relay, client } = this.registration;
+    try {
+      await relay.workspace.release({ name: client.name, deleteAgent: true });
+    } catch (error) {
+      if (!hasCode(error, 'not_found')) {
+        this.reportError(error);
+        return;
+      }
+    }
+    this.registration = undefined;
   }
 
   private async register(relay: AgentRelay): Promise<AgentClient> {
